@@ -13,8 +13,10 @@ public interface GameSessionRepository extends JpaRepository<GameSession, Long> 
 	@EntityGraph(attributePaths = { "puzzle", "user" })
 	Optional<GameSession> findWithPuzzleAndUserById(Long id);
 
+	@EntityGraph(attributePaths = { "puzzle", "user" })
 	List<GameSession> findByUserIdOrderByStartedAtDesc(Long userId);
 
+	@EntityGraph(attributePaths = { "puzzle", "user" })
 	List<GameSession> findByUserIdAndStartedAtBetweenOrderByStartedAtAsc(
 		Long userId,
 		Instant start,

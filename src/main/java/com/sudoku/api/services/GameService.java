@@ -1,6 +1,7 @@
 package com.sudoku.api.services;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -71,6 +72,32 @@ public class GameService {
 	@Transactional(readOnly = true)
 	public GameSession get(Long id) {
 		return findRequired(id);
+	}
+
+	@Transactional(readOnly = true)
+	public List<GameSession> listByUser(Long userId) {
+		userService.getRequired(userId);
+		return gameSessionRepository.findByUserIdOrderByStartedAtDesc(userId);
+	}
+
+	@Transactional
+	public GameSession pause(Long id) {
+		GameSession game = findRequired(id);
+		if (game.getStatus() != GameStatus.IN_PROGRESS) {
+			throw new InvalidMoveException("Only in-progress games can be paused");
+		}
+		game.setStatus(GameStatus.PAUSED);
+		return gameSessionRepository.save(game);
+	}
+
+	@Transactional
+	public GameSession resume(Long id) {
+		GameSession game = findRequired(id);
+		if (game.getStatus() != GameStatus.PAUSED) {
+			throw new InvalidMoveException("Only paused games can be resumed");
+		}
+		game.setStatus(GameStatus.IN_PROGRESS);
+		return gameSessionRepository.save(game);
 	}
 
 	@Transactional

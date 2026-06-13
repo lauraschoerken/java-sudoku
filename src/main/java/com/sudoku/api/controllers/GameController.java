@@ -74,6 +74,16 @@ public class GameController {
 		);
 	}
 
+	@PostMapping("/{id}/pause")
+	public GameSessionResponse pause(@PathVariable Long id) {
+		return mapper.toGameResponse(gameService.pause(id));
+	}
+
+	@PostMapping("/{id}/resume")
+	public GameSessionResponse resume(@PathVariable Long id) {
+		return mapper.toGameResponse(gameService.resume(id));
+	}
+
 	@PostMapping("/{id}/finish")
 	public GameSessionResponse finish(
 		@PathVariable Long id,
