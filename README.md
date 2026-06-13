@@ -25,6 +25,7 @@ Backend Spring Boot para mover la logica principal del Sudoku fuera de React.
 - Pistas.
 - Finalizacion y guardado de resultados.
 - Base de usuarios preparada para autenticar mas adelante.
+- Registro/login con contrasenas BCrypt y JWT firmado.
 - Estadisticas agregadas y calendario mensual.
 - Sudoku diario unico por fecha.
 - Endpoint preparado para generar packs imprimibles.
@@ -32,6 +33,8 @@ Backend Spring Boot para mover la logica principal del Sudoku fuera de React.
 ## Endpoints principales
 
 - `POST /api/sudokus/generate`
+- `POST /api/auth/register`
+- `POST /api/auth/login`
 - `POST /api/games`
 - `GET /api/games/{id}`
 - `PATCH /api/games/{id}/cell`
@@ -50,7 +53,7 @@ Backend Spring Boot para mover la logica principal del Sudoku fuera de React.
 ## Fases siguientes
 
 1. Sustituir el fallback local de React por llamadas completas cuando todas las pantallas existan.
-2. Anadir Spring Security + JWT y reemplazar `passwordHash` provisional por hashing real.
+2. Crear pantallas React para login/registro y asociar partidas al usuario autenticado.
 3. Crear paginas React para calendario, estadisticas y sudoku diario.
 4. Implementar generacion PDF real para impresion/descarga.
 5. Ampliar tests de integracion para partidas, notas, pistas, diario y estadisticas.

@@ -24,7 +24,7 @@ public class User {
 	private String email;
 
 	@Column(nullable = false)
-	private String passwordHash = "{noop}change-me";
+	private String passwordHash = "";
 
 	@Column(nullable = false)
 	private Instant createdAt = Instant.now();

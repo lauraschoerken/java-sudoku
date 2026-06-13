@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Column;
 
 @Entity
 public class GameMove {
@@ -21,6 +22,7 @@ public class GameMove {
 
 	private int rowIndex;
 	private int colIndex;
+	@Column(name = "cell_value")
 	private int value;
 	private boolean correct;
 	private Instant createdAt = Instant.now();

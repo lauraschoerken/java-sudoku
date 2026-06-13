@@ -2,6 +2,7 @@ package com.sudoku.api.services;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.exceptions.NotFoundException;
@@ -12,9 +13,11 @@ import com.sudoku.api.repositories.UserRepository;
 public class UserService {
 
 	private final UserRepository userRepository;
+	private final PasswordEncoder passwordEncoder;
 
-	public UserService(UserRepository userRepository) {
+	public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
 		this.userRepository = userRepository;
+		this.passwordEncoder = passwordEncoder;
 	}
 
 	@Transactional
@@ -23,7 +26,7 @@ public class UserService {
 		user.setUsername(request.username());
 		user.setEmail(request.email());
 		if (request.password() != null && !request.password().isBlank()) {
-			user.setPasswordHash("{noop}" + request.password());
+			user.setPasswordHash(passwordEncoder.encode(request.password()));
 		}
 		return userRepository.save(user);
 	}
