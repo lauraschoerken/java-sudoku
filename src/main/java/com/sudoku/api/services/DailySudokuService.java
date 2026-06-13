@@ -1,0 +1,84 @@
+package com.sudoku.api.services;
+
+import java.time.LocalDate;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.sudoku.api.dto.CreateGameRequest;
+import com.sudoku.api.exceptions.NotFoundException;
+import com.sudoku.api.models.DailySudoku;
+import com.sudoku.api.models.Difficulty;
+import com.sudoku.api.models.GameSession;
+import com.sudoku.api.models.TimerMode;
+import com.sudoku.api.models.UserDailySudokuResult;
+import com.sudoku.api.repositories.DailySudokuRepository;
+import com.sudoku.api.repositories.GameSessionRepository;
+import com.sudoku.api.repositories.UserDailySudokuResultRepository;
+
+@Service
+public class DailySudokuService {
+
+	private final DailySudokuRepository dailySudokuRepository;
+	private final UserDailySudokuResultRepository userDailySudokuResultRepository;
+	private final SudokuPuzzleService puzzleService;
+	private final GameService gameService;
+	private final GameSessionRepository gameSessionRepository;
+
+	public DailySudokuService(
+		DailySudokuRepository dailySudokuRepository,
+		UserDailySudokuResultRepository userDailySudokuResultRepository,
+		SudokuPuzzleService puzzleService,
+		GameService gameService,
+		GameSessionRepository gameSessionRepository
+	) {
+		this.dailySudokuRepository = dailySudokuRepository;
+		this.userDailySudokuResultRepository = userDailySudokuResultRepository;
+		this.puzzleService = puzzleService;
+		this.gameService = gameService;
+		this.gameSessionRepository = gameSessionRepository;
+	}
+
+	@Transactional
+	public DailySudoku getOrCreate(LocalDate date) {
+		return dailySudokuRepository.findByPuzzleDate(date).orElseGet(() -> {
+			DailySudoku daily = new DailySudoku();
+			daily.setPuzzleDate(date);
+			daily.setPuzzle(puzzleService.generateAndSave(3, Difficulty.MEDIUM));
+			return dailySudokuRepository.save(daily);
+		});
+	}
+
+	@Transactional
+	public GameSession start(LocalDate date, Long userId) {
+		DailySudoku daily = getOrCreate(date);
+		if (userId != null) {
+			var existing = userDailySudokuResultRepository.findByUserIdAndDailySudokuId(userId, daily.getId());
+			if (existing.isPresent()) return existing.get().getGameSession();
+		}
+		GameSession game = gameService.createFromPuzzle(
+			daily.getPuzzle(),
+			new CreateGameRequest(userId, daily.getPuzzle().getSubgridSize(), daily.getPuzzle().getDifficulty(),
+				TimerMode.NORMAL, null, null, true)
+		);
+		game.setDailyGame(true);
+		GameSession saved = gameSessionRepository.save(game);
+		if (userId != null) {
+			UserDailySudokuResult result = new UserDailySudokuResult();
+			result.setUser(saved.getUser());
+			result.setDailySudoku(daily);
+			result.setGameSession(saved);
+			userDailySudokuResultRepository.save(result);
+		}
+		return saved;
+	}
+
+	@Transactional(readOnly = true)
+	public GameSession result(LocalDate date, Long userId) {
+		DailySudoku daily = dailySudokuRepository.findByPuzzleDate(date)
+			.orElseThrow(() -> new NotFoundException("Daily sudoku not found"));
+		return userDailySudokuResultRepository.findByUserIdAndDailySudokuId(userId, daily.getId())
+			.map(result -> result.getGameSession())
+			.orElseThrow(() -> new NotFoundException("Daily sudoku result not found"));
+	}
+}

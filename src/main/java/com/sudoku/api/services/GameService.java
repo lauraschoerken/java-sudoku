@@ -1,0 +1,239 @@
+package com.sudoku.api.services;
+
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.sudoku.api.dto.CellUpdateRequest;
+import com.sudoku.api.dto.CreateGameRequest;
+import com.sudoku.api.dto.FinishGameRequest;
+import com.sudoku.api.dto.NotesUpdateRequest;
+import com.sudoku.api.exceptions.InvalidMoveException;
+import com.sudoku.api.exceptions.NotFoundException;
+import com.sudoku.api.models.GameMove;
+import com.sudoku.api.models.GameResult;
+import com.sudoku.api.models.GameSession;
+import com.sudoku.api.models.GameStatus;
+import com.sudoku.api.models.SudokuPuzzle;
+import com.sudoku.api.models.User;
+import com.sudoku.api.repositories.GameMoveRepository;
+import com.sudoku.api.repositories.GameResultRepository;
+import com.sudoku.api.repositories.GameSessionRepository;
+
+@Service
+public class GameService {
+
+	private final SudokuPuzzleService puzzleService;
+	private final SudokuGeneratorService generatorService;
+	private final UserService userService;
+	private final GameSessionRepository gameSessionRepository;
+	private final GameMoveRepository gameMoveRepository;
+	private final GameResultRepository gameResultRepository;
+
+	public GameService(
+		SudokuPuzzleService puzzleService,
+		SudokuGeneratorService generatorService,
+		UserService userService,
+		GameSessionRepository gameSessionRepository,
+		GameMoveRepository gameMoveRepository,
+		GameResultRepository gameResultRepository
+	) {
+		this.puzzleService = puzzleService;
+		this.generatorService = generatorService;
+		this.userService = userService;
+		this.gameSessionRepository = gameSessionRepository;
+		this.gameMoveRepository = gameMoveRepository;
+		this.gameResultRepository = gameResultRepository;
+	}
+
+	@Transactional
+	public GameSession create(CreateGameRequest request) {
+		SudokuPuzzle puzzle = puzzleService.generateAndSave(request.subgridSize(), request.difficulty());
+		return createFromPuzzle(puzzle, request);
+	}
+
+	@Transactional
+	public GameSession createFromPuzzle(SudokuPuzzle puzzle, CreateGameRequest request) {
+		GameSession game = new GameSession();
+		if (request.userId() != null) game.setUser(userService.getRequired(request.userId()));
+		game.setPuzzle(puzzle);
+		game.setCurrentBoard(generatorService.copyBoard(puzzle.getInitialBoard()));
+		game.setTimerMode(request.timerMode());
+		game.setCountdownSeconds(request.countdownSeconds());
+		game.setMaxErrors(request.maxErrors());
+		game.setErrorWarningsEnabled(request.errorWarningsEnabled());
+		return gameSessionRepository.save(game);
+	}
+
+	@Transactional(readOnly = true)
+	public GameSession get(Long id) {
+		return findRequired(id);
+	}
+
+	@Transactional
+	public MoveResult updateCell(Long id, CellUpdateRequest request) {
+		GameSession game = findRequired(id);
+		assertPlayable(game);
+		SudokuPuzzle puzzle = game.getPuzzle();
+		validateCoordinates(puzzle, request.rowIndex(), request.colIndex());
+		if (puzzle.getInitialBoard()[request.rowIndex()][request.colIndex()] != 0) {
+			throw new InvalidMoveException("Cannot change a given cell");
+		}
+
+		int[][] board = game.getCurrentBoard();
+		int value = request.value();
+		if (value > puzzle.getGridSize()) throw new InvalidMoveException("Value is outside grid range");
+		board[request.rowIndex()][request.colIndex()] = value;
+		game.setCurrentBoard(board);
+		if (request.elapsedSeconds() != null) game.setElapsedSeconds(request.elapsedSeconds());
+
+		boolean correct = value == 0 || puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()] == value;
+		if (value != 0) recordMove(game, request, correct);
+		if (!correct) {
+			game.setMistakes(game.getMistakes() + 1);
+			if (game.getMaxErrors() != null && game.getMistakes() >= game.getMaxErrors()) {
+				game.setStatus(GameStatus.LOST);
+				game.setFinishedAt(Instant.now());
+				saveResult(game);
+			}
+		} else if (isCompleted(game)) {
+			game.setStatus(GameStatus.WON);
+			game.setFinishedAt(Instant.now());
+			saveResult(game);
+		}
+		return new MoveResult(gameSessionRepository.save(game), correct, isCompleted(game));
+	}
+
+	@Transactional
+	public GameSession updateNotes(Long id, NotesUpdateRequest request) {
+		GameSession game = findRequired(id);
+		assertPlayable(game);
+		validateCoordinates(game.getPuzzle(), request.rowIndex(), request.colIndex());
+		String key = noteKey(request.rowIndex(), request.colIndex());
+		Set<Integer> values = request.notes() == null ? Set.of() : new HashSet<>(request.notes());
+		values.removeIf(value -> value < 1 || value > game.getPuzzle().getGridSize());
+		if (values.isEmpty()) {
+			game.getNotes().remove(key);
+		} else {
+			game.getNotes().put(key, values);
+		}
+		return gameSessionRepository.save(game);
+	}
+
+	@Transactional
+	public HintResult hint(Long id) {
+		GameSession game = findRequired(id);
+		assertPlayable(game);
+		int[][] board = game.getCurrentBoard();
+		int[][] solution = game.getPuzzle().getSolutionBoard();
+		for (int row = 0; row < board.length; row++) {
+			for (int col = 0; col < board.length; col++) {
+				if (board[row][col] == 0) {
+					board[row][col] = solution[row][col];
+					game.setCurrentBoard(board);
+					game.setHintsUsed(game.getHintsUsed() + 1);
+					if (isCompleted(game)) {
+						game.setStatus(GameStatus.WON);
+						game.setFinishedAt(Instant.now());
+						saveResult(game);
+					}
+					return new HintResult(gameSessionRepository.save(game), row, col, solution[row][col]);
+				}
+			}
+		}
+		throw new InvalidMoveException("No empty cells available");
+	}
+
+	@Transactional
+	public GameResult finish(Long id, FinishGameRequest request) {
+		GameSession game = findRequired(id);
+		GameStatus status = request.status() == null ? GameStatus.ABANDONED : request.status();
+		if (request.elapsedSeconds() != null) game.setElapsedSeconds(request.elapsedSeconds());
+		game.setStatus(status);
+		game.setFinishedAt(Instant.now());
+		gameSessionRepository.save(game);
+		return saveResult(game);
+	}
+
+	public boolean isCompleted(GameSession game) {
+		int[][] current = game.getCurrentBoard();
+		int[][] solution = game.getPuzzle().getSolutionBoard();
+		for (int row = 0; row < current.length; row++) {
+			for (int col = 0; col < current.length; col++) {
+				if (current[row][col] != solution[row][col]) return false;
+			}
+		}
+		return true;
+	}
+
+	private GameSession findRequired(Long id) {
+		return gameSessionRepository.findById(id)
+			.orElseThrow(() -> new NotFoundException("Game not found"));
+	}
+
+	private void assertPlayable(GameSession game) {
+		if (game.getStatus() != GameStatus.IN_PROGRESS) {
+			throw new InvalidMoveException("Game is not in progress");
+		}
+	}
+
+	private void validateCoordinates(SudokuPuzzle puzzle, int row, int col) {
+		if (row < 0 || col < 0 || row >= puzzle.getGridSize() || col >= puzzle.getGridSize()) {
+			throw new InvalidMoveException("Cell is outside the board");
+		}
+	}
+
+	private void recordMove(GameSession game, CellUpdateRequest request, boolean correct) {
+		GameMove move = new GameMove();
+		move.setGameSession(game);
+		move.setRowIndex(request.rowIndex());
+		move.setColIndex(request.colIndex());
+		move.setValue(request.value());
+		move.setCorrect(correct);
+		gameMoveRepository.save(move);
+	}
+
+	private GameResult saveResult(GameSession game) {
+		GameResult result = new GameResult();
+		result.setUser(game.getUser());
+		result.setPuzzle(game.getPuzzle());
+		result.setGameSession(game);
+		result.setStatus(game.getStatus());
+		result.setTimerMode(game.getTimerMode());
+		result.setSubgridSize(game.getPuzzle().getSubgridSize());
+		result.setGridSize(game.getPuzzle().getGridSize());
+		result.setDifficulty(game.getPuzzle().getDifficulty());
+		result.setElapsedSeconds(game.getElapsedSeconds());
+		result.setMistakes(game.getMistakes());
+		result.setHintsUsed(game.getHintsUsed());
+		result.setCompletionPercent(completionPercent(game));
+		result.setStartedAt(game.getStartedAt());
+		result.setFinishedAt(game.getFinishedAt());
+		return gameResultRepository.save(result);
+	}
+
+	private double completionPercent(GameSession game) {
+		int[][] current = game.getCurrentBoard();
+		int total = current.length * current.length;
+		int filled = 0;
+		for (int[] row : current) {
+			for (int value : row) {
+				if (value != 0) filled++;
+			}
+		}
+		return total == 0 ? 0 : filled * 100.0 / total;
+	}
+
+	private String noteKey(int row, int col) {
+		return row + ":" + col;
+	}
+
+	public record MoveResult(GameSession game, boolean correct, boolean completed) {
+	}
+
+	public record HintResult(GameSession game, int rowIndex, int colIndex, int value) {
+	}
+}
