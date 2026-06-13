@@ -23,6 +23,7 @@ import com.sudoku.api.models.User;
 import com.sudoku.api.repositories.GameMoveRepository;
 import com.sudoku.api.repositories.GameResultRepository;
 import com.sudoku.api.repositories.GameSessionRepository;
+import com.sudoku.api.repositories.UserDailySudokuResultRepository;
 
 @Service
 public class GameService {
@@ -33,6 +34,7 @@ public class GameService {
 	private final GameSessionRepository gameSessionRepository;
 	private final GameMoveRepository gameMoveRepository;
 	private final GameResultRepository gameResultRepository;
+	private final UserDailySudokuResultRepository userDailySudokuResultRepository;
 
 	public GameService(
 		SudokuPuzzleService puzzleService,
@@ -40,7 +42,8 @@ public class GameService {
 		UserService userService,
 		GameSessionRepository gameSessionRepository,
 		GameMoveRepository gameMoveRepository,
-		GameResultRepository gameResultRepository
+		GameResultRepository gameResultRepository,
+		UserDailySudokuResultRepository userDailySudokuResultRepository
 	) {
 		this.puzzleService = puzzleService;
 		this.generatorService = generatorService;
@@ -48,6 +51,7 @@ public class GameService {
 		this.gameSessionRepository = gameSessionRepository;
 		this.gameMoveRepository = gameMoveRepository;
 		this.gameResultRepository = gameResultRepository;
+		this.userDailySudokuResultRepository = userDailySudokuResultRepository;
 	}
 
 	@Transactional
@@ -239,7 +243,14 @@ public class GameService {
 		result.setCompletionPercent(completionPercent(game));
 		result.setStartedAt(game.getStartedAt());
 		result.setFinishedAt(game.getFinishedAt());
-		return gameResultRepository.save(result);
+		GameResult saved = gameResultRepository.save(result);
+		if (game.isDailyGame()) {
+			userDailySudokuResultRepository.findByGameSessionId(game.getId()).ifPresent(dailyResult -> {
+				dailyResult.setGameResult(saved);
+				userDailySudokuResultRepository.save(dailyResult);
+			});
+		}
+		return saved;
 	}
 
 	private double completionPercent(GameSession game) {
