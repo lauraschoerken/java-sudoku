@@ -170,7 +170,7 @@ public class GameService {
 	}
 
 	private GameSession findRequired(Long id) {
-		return gameSessionRepository.findById(id)
+		return gameSessionRepository.findWithPuzzleAndUserById(id)
 			.orElseThrow(() -> new NotFoundException("Game not found"));
 	}
 
@@ -197,7 +197,7 @@ public class GameService {
 	}
 
 	private GameResult saveResult(GameSession game) {
-		GameResult result = new GameResult();
+		GameResult result = gameResultRepository.findByGameSessionId(game.getId()).orElseGet(GameResult::new);
 		result.setUser(game.getUser());
 		result.setPuzzle(game.getPuzzle());
 		result.setGameSession(game);
