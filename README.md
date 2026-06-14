@@ -70,3 +70,27 @@ mvn.cmd spring-boot:run
 La configuracion por defecto usa H2 en memoria y expone la API en `http://localhost:8080/api`.
 
 Para produccion se incluye el driver de PostgreSQL; ajusta `spring.datasource.*` y `app.jwt.secret` mediante variables o perfil externo.
+
+## Docker
+
+Construir imagen local:
+
+```bash
+docker build -t ghcr.io/lauraschoerken/java-sudoku:latest .
+```
+
+Publicar en GitHub Container Registry:
+
+```bash
+docker login ghcr.io
+docker push ghcr.io/lauraschoerken/java-sudoku:latest
+```
+
+Variables principales para contenedor:
+
+- `SPRING_DATASOURCE_URL`
+- `SPRING_DATASOURCE_USERNAME`
+- `SPRING_DATASOURCE_PASSWORD`
+- `SPRING_JPA_HIBERNATE_DDL_AUTO`
+- `APP_JWT_SECRET`
+- `APP_CORS_ALLOWED_ORIGINS_0`

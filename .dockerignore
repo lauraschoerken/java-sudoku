@@ -1,0 +1,8 @@
+target
+.git
+.idea
+.settings
+*.iml
+*.log
+Dockerfile
+README.md
