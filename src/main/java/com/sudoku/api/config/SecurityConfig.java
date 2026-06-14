@@ -32,6 +32,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/h2-console/**", "/api/auth/register", "/api/auth/login").permitAll()
 				.requestMatchers("/api/auth/me").authenticated()
+				.requestMatchers("/api/users/me/**").authenticated()
 				.anyRequest().permitAll()
 			)
 			.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))

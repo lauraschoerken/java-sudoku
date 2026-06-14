@@ -2,6 +2,7 @@ package com.sudoku.api.controllers;
 
 import java.util.List;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,6 +47,30 @@ public class UserController {
 	@PostMapping
 	public UserResponse create(@Valid @RequestBody UserRequest request) {
 		return mapper.toUserResponse(userService.create(request));
+	}
+
+	@GetMapping("/me/stats")
+	public UserStatsResponse myStats(Authentication authentication) {
+		var user = userService.getByEmailRequired(authentication.getName());
+		return statisticsService.userStats(user.getId());
+	}
+
+	@GetMapping("/me/games")
+	public List<GameSessionResponse> myGames(Authentication authentication) {
+		var user = userService.getByEmailRequired(authentication.getName());
+		return gameService.listByUser(user.getId()).stream()
+			.map(mapper::toGameResponse)
+			.toList();
+	}
+
+	@GetMapping("/me/calendar")
+	public List<CalendarDayResponse> myCalendar(
+		Authentication authentication,
+		@RequestParam int year,
+		@RequestParam int month
+	) {
+		var user = userService.getByEmailRequired(authentication.getName());
+		return statisticsService.userCalendar(user.getId(), year, month);
 	}
 
 	@GetMapping("/{id}/stats")

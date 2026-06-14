@@ -1,5 +1,7 @@
 package com.sudoku.api.controllers;
 
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +19,7 @@ import com.sudoku.api.dto.HintResponse;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.mappers.SudokuMapper;
 import com.sudoku.api.services.GameService;
+import com.sudoku.api.services.UserService;
 
 import jakarta.validation.Valid;
 
@@ -25,16 +28,18 @@ import jakarta.validation.Valid;
 public class GameController {
 
 	private final GameService gameService;
+	private final UserService userService;
 	private final SudokuMapper mapper;
 
-	public GameController(GameService gameService, SudokuMapper mapper) {
+	public GameController(GameService gameService, UserService userService, SudokuMapper mapper) {
 		this.gameService = gameService;
+		this.userService = userService;
 		this.mapper = mapper;
 	}
 
 	@PostMapping
-	public GameSessionResponse create(@Valid @RequestBody CreateGameRequest request) {
-		return mapper.toGameResponse(gameService.create(request));
+	public GameSessionResponse create(@Valid @RequestBody CreateGameRequest request, Authentication authentication) {
+		return mapper.toGameResponse(gameService.create(withAuthenticatedUser(request, authentication)));
 	}
 
 	@GetMapping("/{id}")
@@ -91,5 +96,25 @@ public class GameController {
 	) {
 		gameService.finish(id, request);
 		return mapper.toGameResponse(gameService.get(id));
+	}
+
+	private CreateGameRequest withAuthenticatedUser(CreateGameRequest request, Authentication authentication) {
+		if (!isRealUser(authentication)) return request;
+		var user = userService.getByEmailRequired(authentication.getName());
+		return new CreateGameRequest(
+			user.getId(),
+			request.subgridSize(),
+			request.difficulty(),
+			request.timerMode(),
+			request.countdownSeconds(),
+			request.maxErrors(),
+			request.errorWarningsEnabled()
+		);
+	}
+
+	private boolean isRealUser(Authentication authentication) {
+		return authentication != null
+			&& authentication.isAuthenticated()
+			&& !(authentication instanceof AnonymousAuthenticationToken);
 	}
 }
