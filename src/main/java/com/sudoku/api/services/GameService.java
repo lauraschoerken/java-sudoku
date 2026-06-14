@@ -12,6 +12,8 @@ import com.sudoku.api.dto.CellUpdateRequest;
 import com.sudoku.api.dto.CreateGameRequest;
 import com.sudoku.api.dto.FinishGameRequest;
 import com.sudoku.api.dto.NotesUpdateRequest;
+import com.sudoku.api.dto.ValidateCellRequest;
+import com.sudoku.api.dto.ValidateCellResponse;
 import com.sudoku.api.exceptions.InvalidMoveException;
 import com.sudoku.api.exceptions.NotFoundException;
 import com.sudoku.api.models.GameMove;
@@ -19,6 +21,7 @@ import com.sudoku.api.models.GameResult;
 import com.sudoku.api.models.GameSession;
 import com.sudoku.api.models.GameStatus;
 import com.sudoku.api.models.SudokuPuzzle;
+import com.sudoku.api.models.TimerMode;
 import com.sudoku.api.models.User;
 import com.sudoku.api.repositories.GameMoveRepository;
 import com.sudoku.api.repositories.GameResultRepository;
@@ -113,13 +116,18 @@ public class GameService {
 		if (puzzle.getInitialBoard()[request.rowIndex()][request.colIndex()] != 0) {
 			throw new InvalidMoveException("Cannot change a given cell");
 		}
+		if (request.elapsedSeconds() != null) {
+			game.setElapsedSeconds(request.elapsedSeconds());
+			if (expireIfCountdownFinished(game)) {
+				return new MoveResult(gameSessionRepository.save(game), false, false);
+			}
+		}
 
 		int[][] board = game.getCurrentBoard();
 		int value = request.value();
 		if (value > puzzle.getGridSize()) throw new InvalidMoveException("Value is outside grid range");
 		board[request.rowIndex()][request.colIndex()] = value;
 		game.setCurrentBoard(board);
-		if (request.elapsedSeconds() != null) game.setElapsedSeconds(request.elapsedSeconds());
 
 		boolean correct = value == 0 || puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()] == value;
 		if (value != 0) recordMove(game, request, correct);
@@ -136,6 +144,16 @@ public class GameService {
 			saveResult(game);
 		}
 		return new MoveResult(gameSessionRepository.save(game), correct, isCompleted(game));
+	}
+
+	@Transactional(readOnly = true)
+	public ValidateCellResponse validateCell(Long id, ValidateCellRequest request) {
+		GameSession game = findRequired(id);
+		SudokuPuzzle puzzle = game.getPuzzle();
+		validateCoordinates(puzzle, request.rowIndex(), request.colIndex());
+		if (request.value() > puzzle.getGridSize()) throw new InvalidMoveException("Value is outside grid range");
+		int expected = puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()];
+		return new ValidateCellResponse(request.value() == expected, expected);
 	}
 
 	@Transactional
@@ -183,6 +201,11 @@ public class GameService {
 		GameSession game = findRequired(id);
 		GameStatus status = request.status() == null ? GameStatus.ABANDONED : request.status();
 		if (request.elapsedSeconds() != null) game.setElapsedSeconds(request.elapsedSeconds());
+		if (game.getTimerMode() == TimerMode.COUNTDOWN
+			&& game.getCountdownSeconds() != null
+			&& game.getElapsedSeconds() >= game.getCountdownSeconds()) {
+			status = GameStatus.LOST;
+		}
 		game.setStatus(status);
 		game.setFinishedAt(Instant.now());
 		gameSessionRepository.save(game);
@@ -225,6 +248,15 @@ public class GameService {
 		move.setValue(request.value());
 		move.setCorrect(correct);
 		gameMoveRepository.save(move);
+	}
+
+	private boolean expireIfCountdownFinished(GameSession game) {
+		if (game.getTimerMode() != TimerMode.COUNTDOWN || game.getCountdownSeconds() == null) return false;
+		if (game.getElapsedSeconds() < game.getCountdownSeconds()) return false;
+		game.setStatus(GameStatus.LOST);
+		game.setFinishedAt(Instant.now());
+		saveResult(game);
+		return true;
 	}
 
 	private GameResult saveResult(GameSession game) {

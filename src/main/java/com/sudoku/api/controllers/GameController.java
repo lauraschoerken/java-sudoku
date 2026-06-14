@@ -17,6 +17,8 @@ import com.sudoku.api.dto.FinishGameRequest;
 import com.sudoku.api.dto.GameSessionResponse;
 import com.sudoku.api.dto.HintResponse;
 import com.sudoku.api.dto.NotesUpdateRequest;
+import com.sudoku.api.dto.ValidateCellRequest;
+import com.sudoku.api.dto.ValidateCellResponse;
 import com.sudoku.api.mappers.SudokuMapper;
 import com.sudoku.api.services.GameService;
 import com.sudoku.api.services.UserService;
@@ -66,6 +68,14 @@ public class GameController {
 		@Valid @RequestBody NotesUpdateRequest request
 	) {
 		return mapper.toGameResponse(gameService.updateNotes(id, request));
+	}
+
+	@PostMapping("/{id}/validate")
+	public ValidateCellResponse validateCell(
+		@PathVariable Long id,
+		@Valid @RequestBody ValidateCellRequest request
+	) {
+		return gameService.validateCell(id, request);
 	}
 
 	@PostMapping("/{id}/hint")

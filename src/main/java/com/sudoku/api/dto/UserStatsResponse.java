@@ -1,5 +1,7 @@
 package com.sudoku.api.dto;
 
+import java.util.Map;
+
 public record UserStatsResponse(
 	long playedGames,
 	long wonGames,
@@ -8,6 +10,8 @@ public record UserStatsResponse(
 	int worstTimeSeconds,
 	double averageTimeSeconds,
 	int totalMistakes,
-	int totalHints
+	int totalHints,
+	Map<String, StatsBreakdownResponse> byDifficulty,
+	Map<String, StatsBreakdownResponse> byGridSize
 ) {
 }

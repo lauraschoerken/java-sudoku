@@ -1,0 +1,234 @@
+package com.sudoku.api.services;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.sudoku.api.dto.CellUpdateRequest;
+import com.sudoku.api.dto.CreateGameRequest;
+import com.sudoku.api.dto.FinishGameRequest;
+import com.sudoku.api.dto.NotesUpdateRequest;
+import com.sudoku.api.dto.ValidateCellRequest;
+import com.sudoku.api.dto.UserRequest;
+import com.sudoku.api.models.Difficulty;
+import com.sudoku.api.models.GameStatus;
+import com.sudoku.api.models.TimerMode;
+import com.sudoku.api.repositories.GameResultRepository;
+
+@SpringBootTest
+@Transactional
+class GameFlowServiceTest {
+
+	@Autowired
+	private UserService userService;
+
+	@Autowired
+	private GameService gameService;
+
+	@Autowired
+	private DailySudokuService dailySudokuService;
+
+	@Autowired
+	private StatisticsService statisticsService;
+
+	@Autowired
+	private GameResultRepository gameResultRepository;
+
+	@Test
+	void createsGameAndPersistsProgressNotesAndHint() {
+		var user = userService.create(new UserRequest("player", uniqueEmail(), "Password123!"));
+		var game = gameService.create(new CreateGameRequest(
+			user.getId(),
+			3,
+			Difficulty.MEDIUM,
+			TimerMode.NORMAL,
+			null,
+			3,
+			true
+		));
+		var empty = firstEmptyCell(game.getCurrentBoard());
+
+		var noted = gameService.updateNotes(game.getId(), new NotesUpdateRequest(
+			empty.row(),
+			empty.col(),
+			Set.of(1, 2, 99)
+		));
+
+		assertThat(noted.getNotes()).containsEntry(empty.row() + ":" + empty.col(), Set.of(1, 2));
+
+		var hint = gameService.hint(game.getId());
+
+		assertThat(hint.game().getHintsUsed()).isEqualTo(1);
+		assertThat(hint.game().getCurrentBoard()[hint.rowIndex()][hint.colIndex()]).isEqualTo(hint.value());
+
+		var nextEmpty = firstEmptyCell(hint.game().getCurrentBoard());
+		var solutionValue = game.getPuzzle().getSolutionBoard()[nextEmpty.row()][nextEmpty.col()];
+		var move = gameService.updateCell(game.getId(), new CellUpdateRequest(
+			nextEmpty.row(),
+			nextEmpty.col(),
+			solutionValue,
+			12
+		));
+
+		assertThat(move.correct()).isTrue();
+		assertThat(move.game().getElapsedSeconds()).isEqualTo(12);
+		assertThat(move.game().getCurrentBoard()[nextEmpty.row()][nextEmpty.col()]).isEqualTo(solutionValue);
+	}
+
+	@Test
+	void finishesGameOnceAndFeedsStatistics() {
+		var user = userService.create(new UserRequest("stats", uniqueEmail(), "Password123!"));
+		var game = gameService.create(new CreateGameRequest(
+			user.getId(),
+			2,
+			Difficulty.MEDIUM,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+
+		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 45));
+		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 45));
+
+		assertThat(gameResultRepository.findAll())
+			.filteredOn(result -> result.getGameSession().getId().equals(game.getId()))
+			.hasSize(1);
+
+		var stats = statisticsService.userStats(user.getId());
+
+		assertThat(stats.playedGames()).isEqualTo(1);
+		assertThat(stats.wonGames()).isEqualTo(1);
+		assertThat(stats.bestTimeSeconds()).isEqualTo(45);
+		assertThat(stats.averageTimeSeconds()).isEqualTo(45);
+		assertThat(stats.byDifficulty()).containsKey(Difficulty.MEDIUM.name());
+		assertThat(stats.byGridSize()).containsKey("4");
+	}
+
+	@Test
+	void validatesCellWithoutChangingBoard() {
+		var game = gameService.create(new CreateGameRequest(
+			null,
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+		var empty = firstEmptyCell(game.getCurrentBoard());
+		int expected = game.getPuzzle().getSolutionBoard()[empty.row()][empty.col()];
+
+		var validation = gameService.validateCell(game.getId(), new ValidateCellRequest(
+			empty.row(),
+			empty.col(),
+			expected
+		));
+		var reloaded = gameService.get(game.getId());
+
+		assertThat(validation.correct()).isTrue();
+		assertThat(validation.expectedValue()).isEqualTo(expected);
+		assertThat(reloaded.getCurrentBoard()[empty.row()][empty.col()]).isZero();
+	}
+
+	@Test
+	void countdownGameExpiresWhenElapsedTimeReachesLimit() {
+		var game = gameService.create(new CreateGameRequest(
+			null,
+			2,
+			Difficulty.EASY,
+			TimerMode.COUNTDOWN,
+			10,
+			null,
+			true
+		));
+		var empty = firstEmptyCell(game.getCurrentBoard());
+		int expected = game.getPuzzle().getSolutionBoard()[empty.row()][empty.col()];
+
+		var move = gameService.updateCell(game.getId(), new CellUpdateRequest(
+			empty.row(),
+			empty.col(),
+			expected,
+			10
+		));
+
+		assertThat(move.game().getStatus()).isEqualTo(GameStatus.LOST);
+		assertThat(gameResultRepository.findByGameSessionId(game.getId())).isPresent();
+	}
+
+	@Test
+	void dailySudokuIsStablePerDateAndReusesUserGame() {
+		var user = userService.create(new UserRequest("daily", uniqueEmail(), "Password123!"));
+		LocalDate date = LocalDate.of(2026, 6, 14);
+
+		var daily = dailySudokuService.getOrCreate(date);
+		var sameDaily = dailySudokuService.getOrCreate(date);
+		var firstGame = dailySudokuService.start(date, user.getId());
+		var secondGame = dailySudokuService.start(date, user.getId());
+
+		assertThat(sameDaily.getId()).isEqualTo(daily.getId());
+		assertThat(secondGame.getId()).isEqualTo(firstGame.getId());
+		assertThat(firstGame.isDailyGame()).isTrue();
+		assertThat(dailySudokuService.result(date, user.getId()).getId()).isEqualTo(firstGame.getId());
+	}
+
+	@Test
+	void calendarCountsCompletedPendingAndDailyGames() {
+		var user = userService.create(new UserRequest("calendar", uniqueEmail(), "Password123!"));
+		var pending = gameService.create(new CreateGameRequest(
+			user.getId(),
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+		var finished = gameService.create(new CreateGameRequest(
+			user.getId(),
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+		var daily = dailySudokuService.start(LocalDate.now(), user.getId());
+
+		gameService.finish(finished.getId(), new FinishGameRequest(GameStatus.WON, 30));
+		gameService.finish(daily.getId(), new FinishGameRequest(GameStatus.WON, 40));
+
+		var today = LocalDate.now();
+		var day = statisticsService.userCalendar(user.getId(), today.getYear(), today.getMonthValue()).stream()
+			.filter(item -> item.date().equals(today))
+			.findFirst()
+			.orElseThrow();
+
+		assertThat(pending.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+		assertThat(day.pendingGames()).isEqualTo(1);
+		assertThat(day.completedGames()).isEqualTo(2);
+		assertThat(day.dailySudokuCompleted()).isTrue();
+	}
+
+	private Cell firstEmptyCell(int[][] board) {
+		for (int row = 0; row < board.length; row++) {
+			for (int col = 0; col < board[row].length; col++) {
+				if (board[row][col] == 0) return new Cell(row, col);
+			}
+		}
+		throw new AssertionError("Expected at least one empty cell");
+	}
+
+	private String uniqueEmail() {
+		return "test-" + System.nanoTime() + "@example.com";
+	}
+
+	private record Cell(int row, int col) {
+	}
+}

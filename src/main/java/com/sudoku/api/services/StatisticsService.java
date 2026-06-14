@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -12,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sudoku.api.dto.CalendarDayResponse;
+import com.sudoku.api.dto.StatsBreakdownResponse;
 import com.sudoku.api.dto.UserStatsResponse;
+import com.sudoku.api.models.GameResult;
 import com.sudoku.api.models.GameSession;
 import com.sudoku.api.models.GameStatus;
 import com.sudoku.api.repositories.GameResultRepository;
@@ -42,7 +45,18 @@ public class StatisticsService {
 		double average = results.stream().mapToInt(result -> result.getElapsedSeconds()).average().orElse(0);
 		int mistakes = results.stream().mapToInt(result -> result.getMistakes()).sum();
 		int hints = results.stream().mapToInt(result -> result.getHintsUsed()).sum();
-		return new UserStatsResponse(results.size(), won, lost, best, worst, average, mistakes, hints);
+		return new UserStatsResponse(
+			results.size(),
+			won,
+			lost,
+			best,
+			worst,
+			average,
+			mistakes,
+			hints,
+			breakdown(results, result -> result.getDifficulty().name()),
+			breakdown(results, result -> String.valueOf(result.getGridSize()))
+		);
 	}
 
 	@Transactional(readOnly = true)
@@ -74,5 +88,35 @@ public class StatisticsService {
 			days.add(new CalendarDayResponse(date, completed, pending, dailyCompleted));
 		}
 		return days;
+	}
+
+	private Map<String, StatsBreakdownResponse> breakdown(
+		List<GameResult> results,
+		java.util.function.Function<GameResult, String> classifier
+	) {
+		return results.stream()
+			.collect(Collectors.groupingBy(classifier))
+			.entrySet()
+			.stream()
+			.sorted(Map.Entry.comparingByKey())
+			.collect(Collectors.toMap(
+				Map.Entry::getKey,
+				entry -> breakdownValue(entry.getValue()),
+				(left, right) -> left,
+				java.util.LinkedHashMap::new
+			));
+	}
+
+	private StatsBreakdownResponse breakdownValue(List<GameResult> results) {
+		long won = results.stream().filter(result -> result.getStatus() == GameStatus.WON).count();
+		long lost = results.stream().filter(result -> result.getStatus() == GameStatus.LOST).count();
+		int best = results.stream()
+			.min(Comparator.comparingInt(GameResult::getElapsedSeconds))
+			.map(GameResult::getElapsedSeconds)
+			.orElse(0);
+		double average = results.stream().mapToInt(GameResult::getElapsedSeconds).average().orElse(0);
+		int mistakes = results.stream().mapToInt(GameResult::getMistakes).sum();
+		int hints = results.stream().mapToInt(GameResult::getHintsUsed).sum();
+		return new StatsBreakdownResponse(results.size(), won, lost, best, average, mistakes, hints);
 	}
 }
