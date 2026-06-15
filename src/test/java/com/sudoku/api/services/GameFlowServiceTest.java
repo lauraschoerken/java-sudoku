@@ -18,6 +18,8 @@ import com.sudoku.api.dto.ValidateCellRequest;
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.models.Difficulty;
 import com.sudoku.api.models.GameStatus;
+import com.sudoku.api.models.GameSession;
+import com.sudoku.api.models.SudokuPuzzle;
 import com.sudoku.api.models.TimerMode;
 import com.sudoku.api.repositories.GameResultRepository;
 
@@ -138,6 +140,36 @@ class GameFlowServiceTest {
 	}
 
 	@Test
+	void acceptsAnyValidCompletedBoardWhenPuzzleAllowsMultipleSolutions() {
+		SudokuPuzzle puzzle = new SudokuPuzzle();
+		puzzle.setSubgridSize(2);
+		puzzle.setGridSize(4);
+		puzzle.setDifficulty(Difficulty.EASY);
+		puzzle.setInitialBoard(new int[][] {
+			{ 0, 0, 0, 0 },
+			{ 0, 0, 0, 0 },
+			{ 0, 0, 0, 0 },
+			{ 0, 0, 0, 0 },
+		});
+		puzzle.setSolutionBoard(new int[][] {
+			{ 1, 2, 3, 4 },
+			{ 3, 4, 1, 2 },
+			{ 2, 1, 4, 3 },
+			{ 4, 3, 2, 1 },
+		});
+		GameSession game = new GameSession();
+		game.setPuzzle(puzzle);
+		game.setCurrentBoard(new int[][] {
+			{ 2, 1, 4, 3 },
+			{ 4, 3, 2, 1 },
+			{ 1, 2, 3, 4 },
+			{ 3, 4, 1, 2 },
+		});
+
+		assertThat(gameService.isCompleted(game)).isTrue();
+	}
+
+	@Test
 	void countdownGameExpiresWhenElapsedTimeReachesLimit() {
 		var game = gameService.create(new CreateGameRequest(
 			null,
@@ -160,6 +192,32 @@ class GameFlowServiceTest {
 
 		assertThat(move.game().getStatus()).isEqualTo(GameStatus.LOST);
 		assertThat(gameResultRepository.findByGameSessionId(game.getId())).isPresent();
+	}
+
+	@Test
+	void disabledErrorWarningsDoNotIncreaseMistakes() {
+		var game = gameService.create(new CreateGameRequest(
+			null,
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			1,
+			false
+		));
+		var empty = firstEmptyCell(game.getCurrentBoard());
+		int wrong = wrongValue(game.getPuzzle().getSolutionBoard()[empty.row()][empty.col()], game.getPuzzle().getGridSize());
+
+		var move = gameService.updateCell(game.getId(), new CellUpdateRequest(
+			empty.row(),
+			empty.col(),
+			wrong,
+			5
+		));
+
+		assertThat(move.correct()).isFalse();
+		assertThat(move.game().getMistakes()).isZero();
+		assertThat(move.game().getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
 	}
 
 	@Test
@@ -227,6 +285,10 @@ class GameFlowServiceTest {
 
 	private String uniqueEmail() {
 		return "test-" + System.nanoTime() + "@example.com";
+	}
+
+	private int wrongValue(int expected, int gridSize) {
+		return expected == gridSize ? 1 : expected + 1;
 	}
 
 	private record Cell(int row, int col) {

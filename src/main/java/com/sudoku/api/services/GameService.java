@@ -131,7 +131,7 @@ public class GameService {
 
 		boolean correct = value == 0 || puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()] == value;
 		if (value != 0) recordMove(game, request, correct);
-		if (!correct) {
+		if (!correct && game.isErrorWarningsEnabled()) {
 			game.setMistakes(game.getMistakes() + 1);
 			if (game.getMaxErrors() != null && game.getMistakes() >= game.getMaxErrors()) {
 				game.setStatus(GameStatus.LOST);
@@ -214,10 +214,25 @@ public class GameService {
 
 	public boolean isCompleted(GameSession game) {
 		int[][] current = game.getCurrentBoard();
-		int[][] solution = game.getPuzzle().getSolutionBoard();
-		for (int row = 0; row < current.length; row++) {
-			for (int col = 0; col < current.length; col++) {
-				if (current[row][col] != solution[row][col]) return false;
+		int[][] initial = game.getPuzzle().getInitialBoard();
+		int size = game.getPuzzle().getGridSize();
+		int subgridSize = game.getPuzzle().getSubgridSize();
+
+		for (int row = 0; row < size; row++) {
+			for (int col = 0; col < size; col++) {
+				int value = current[row][col];
+				int given = initial[row][col];
+				if (value < 1 || value > size) return false;
+				if (given != 0 && value != given) return false;
+			}
+		}
+		for (int index = 0; index < size; index++) {
+			if (!containsAllValues(row(current, index), size)) return false;
+			if (!containsAllValues(column(current, index), size)) return false;
+		}
+		for (int row = 0; row < size; row += subgridSize) {
+			for (int col = 0; col < size; col += subgridSize) {
+				if (!containsAllValues(box(current, row, col, subgridSize), size)) return false;
 			}
 		}
 		return true;
@@ -299,6 +314,39 @@ public class GameService {
 
 	private String noteKey(int row, int col) {
 		return row + ":" + col;
+	}
+
+	private boolean containsAllValues(int[] values, int size) {
+		if (values.length != size) return false;
+		boolean[] seen = new boolean[size + 1];
+		for (int value : values) {
+			if (value < 1 || value > size || seen[value]) return false;
+			seen[value] = true;
+		}
+		return true;
+	}
+
+	private int[] row(int[][] board, int rowIndex) {
+		return board[rowIndex];
+	}
+
+	private int[] column(int[][] board, int colIndex) {
+		int[] values = new int[board.length];
+		for (int row = 0; row < board.length; row++) {
+			values[row] = board[row][colIndex];
+		}
+		return values;
+	}
+
+	private int[] box(int[][] board, int startRow, int startCol, int subgridSize) {
+		int[] values = new int[subgridSize * subgridSize];
+		int index = 0;
+		for (int row = 0; row < subgridSize; row++) {
+			for (int col = 0; col < subgridSize; col++) {
+				values[index++] = board[startRow + row][startCol + col];
+			}
+		}
+		return values;
 	}
 
 	public record MoveResult(GameSession game, boolean correct, boolean completed) {
