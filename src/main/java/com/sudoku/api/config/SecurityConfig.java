@@ -2,6 +2,7 @@ package com.sudoku.api.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -35,7 +36,21 @@ public class SecurityConfig {
 				.requestMatchers("/h2-console/**", "/api/auth/register", "/api/auth/login").permitAll()
 				.requestMatchers("/api/auth/me").authenticated()
 				.requestMatchers("/api/users/me/**").authenticated()
-				.anyRequest().permitAll()
+				// Stats and calendar by public user ID are public read-only
+				.requestMatchers(HttpMethod.GET, "/api/users/*/stats", "/api/users/*/games", "/api/users/*/calendar").permitAll()
+				// Game reads are public; mutations require auth when a user is associated (ownership checked in service)
+				.requestMatchers(HttpMethod.GET, "/api/games/**").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/from-puzzle/**").permitAll()
+				.requestMatchers(HttpMethod.PATCH, "/api/games/**").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/validate").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/hint").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/pause").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/resume").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/finish").permitAll()
+				// Sudoku generation and daily are public
+				.requestMatchers("/api/sudokus/**", "/api/print/**", "/api/daily-sudoku/**").permitAll()
+				.anyRequest().authenticated()
 			)
 			.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
 			.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

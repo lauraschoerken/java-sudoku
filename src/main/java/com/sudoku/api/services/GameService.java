@@ -144,7 +144,8 @@ public class GameService {
 		board[request.rowIndex()][request.colIndex()] = value;
 		game.setCurrentBoard(board);
 
-		boolean correct = value == 0 || puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()] == value;
+		// Accept any value consistent with Sudoku rules (multiple valid solutions support)
+		boolean correct = value == 0 || isConsistentMove(board, request.rowIndex(), request.colIndex(), value, puzzle.getGridSize(), puzzle.getSubgridSize());
 		if (value != 0) recordMove(game, request, correct);
 		if (!correct && game.isErrorWarningsEnabled()) {
 			game.setMistakes(game.getMistakes() + 1);
@@ -167,8 +168,23 @@ public class GameService {
 		SudokuPuzzle puzzle = game.getPuzzle();
 		validateCoordinates(puzzle, request.rowIndex(), request.colIndex());
 		if (request.value() > puzzle.getGridSize()) throw new InvalidMoveException("Value is outside grid range");
+		// Accept any value consistent with Sudoku rules (multiple valid solutions support)
+		int[][] board = game.getCurrentBoard();
+		boolean consistent = isConsistentMove(board, request.rowIndex(), request.colIndex(), request.value(), puzzle.getGridSize(), puzzle.getSubgridSize());
 		int expected = puzzle.getSolutionBoard()[request.rowIndex()][request.colIndex()];
-		return new ValidateCellResponse(request.value() == expected, expected);
+		return new ValidateCellResponse(consistent, expected);
+	}
+
+	@Transactional
+	public void deleteGame(Long id, Long requestingUserId) {
+		GameSession game = findRequired(id);
+		if (game.getUser() != null && !game.getUser().getId().equals(requestingUserId)) {
+			throw new InvalidMoveException("Cannot delete another user's game");
+		}
+		userDailySudokuResultRepository.findByGameSessionId(id).ifPresent(userDailySudokuResultRepository::delete);
+		gameResultRepository.deleteByGameSessionId(id);
+		gameMoveRepository.deleteAllByGameSessionId(id);
+		gameSessionRepository.delete(game);
 	}
 
 	@Transactional
@@ -297,6 +313,26 @@ public class GameService {
 		if (row < 0 || col < 0 || row >= puzzle.getGridSize() || col >= puzzle.getGridSize()) {
 			throw new InvalidMoveException("Cell is outside the board");
 		}
+	}
+
+	private boolean isConsistentMove(int[][] board, int row, int col, int value, int size, int subgridSize) {
+		// Check row
+		for (int c = 0; c < size; c++) {
+			if (c != col && board[row][c] == value) return false;
+		}
+		// Check column
+		for (int r = 0; r < size; r++) {
+			if (r != row && board[r][col] == value) return false;
+		}
+		// Check box
+		int boxRow = (row / subgridSize) * subgridSize;
+		int boxCol = (col / subgridSize) * subgridSize;
+		for (int r = boxRow; r < boxRow + subgridSize; r++) {
+			for (int c = boxCol; c < boxCol + subgridSize; c++) {
+				if ((r != row || c != col) && board[r][c] == value) return false;
+			}
+		}
+		return true;
 	}
 
 	private void recordMove(GameSession game, CellUpdateRequest request, boolean correct) {

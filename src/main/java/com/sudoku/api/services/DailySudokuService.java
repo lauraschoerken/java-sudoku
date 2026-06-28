@@ -2,6 +2,7 @@ package com.sudoku.api.services;
 
 import java.time.LocalDate;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +48,13 @@ public class DailySudokuService {
 			daily.setPuzzle(puzzleService.generateAndSave(3, Difficulty.MEDIUM));
 			return dailySudokuRepository.save(daily);
 		});
+	}
+
+	/** Pre-generates tomorrow's daily sudoku at midnight so the first user never waits. */
+	@Scheduled(cron = "0 0 0 * * *")
+	@Transactional
+	public void preGenerateTomorrow() {
+		getOrCreate(LocalDate.now().plusDays(1));
 	}
 
 	@Transactional
