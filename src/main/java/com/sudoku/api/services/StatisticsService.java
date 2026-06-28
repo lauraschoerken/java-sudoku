@@ -65,7 +65,7 @@ public class StatisticsService {
 		var zone = ZoneId.systemDefault();
 		var start = yearMonth.atDay(1).atStartOfDay(zone).toInstant();
 		var end = yearMonth.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant();
-		List<GameSession> sessions = sessionRepository.findByUserIdAndStartedAtBetweenOrderByStartedAtAsc(
+		List<GameSession> sessions = sessionRepository.findByUserIdAndStartedTrueAndStartedAtBetweenOrderByStartedAtAsc(
 			userId,
 			start,
 			end

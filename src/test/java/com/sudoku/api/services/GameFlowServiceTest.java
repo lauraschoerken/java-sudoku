@@ -8,6 +8,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sudoku.api.dto.CellUpdateRequest;
@@ -24,6 +25,7 @@ import com.sudoku.api.models.TimerMode;
 import com.sudoku.api.repositories.GameResultRepository;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @Transactional
 class GameFlowServiceTest {
 
@@ -96,6 +98,7 @@ class GameFlowServiceTest {
 			true
 		));
 
+		completeGame(game);
 		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 45));
 		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 45));
 
@@ -111,6 +114,23 @@ class GameFlowServiceTest {
 		assertThat(stats.averageTimeSeconds()).isEqualTo(45);
 		assertThat(stats.byDifficulty()).containsKey(Difficulty.MEDIUM.name());
 		assertThat(stats.byGridSize()).containsKey("4");
+	}
+
+	@Test
+	void cannotFinishAsWonBeforeBoardIsComplete() {
+		var game = gameService.create(new CreateGameRequest(
+			null,
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+
+		org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+			gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 12))
+		).hasMessageContaining("Cannot finish as won");
 	}
 
 	@Test
@@ -237,12 +257,64 @@ class GameFlowServiceTest {
 	}
 
 	@Test
+	void unstartedGamesAreActiveButHiddenFromStatsListsAndCalendar() {
+		var user = userService.create(new UserRequest("unstarted", uniqueEmail(), "Password123!"));
+		var game = gameService.create(new CreateGameRequest(
+			user.getId(),
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+		var today = LocalDate.now();
+
+		assertThat(game.isStarted()).isFalse();
+		assertThat(gameService.activeForUser(user.getId()).getId()).isEqualTo(game.getId());
+		assertThat(gameService.listByUser(user.getId())).isEmpty();
+
+		var day = statisticsService.userCalendar(user.getId(), today.getYear(), today.getMonthValue()).stream()
+			.filter(item -> item.date().equals(today))
+			.findFirst()
+			.orElseThrow();
+
+		assertThat(day.pendingGames()).isZero();
+		assertThat(day.completedGames()).isZero();
+	}
+
+	@Test
+	void resetDailySudokuClearsProgressAndPreviousResult() {
+		var user = userService.create(new UserRequest("daily-reset", uniqueEmail(), "Password123!"));
+		LocalDate date = LocalDate.of(2026, 6, 15);
+		var game = dailySudokuService.start(date, user.getId());
+		var empty = firstEmptyCell(game.getCurrentBoard());
+		int expected = game.getPuzzle().getSolutionBoard()[empty.row()][empty.col()];
+
+		gameService.updateCell(game.getId(), new CellUpdateRequest(empty.row(), empty.col(), expected, 7));
+		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.ABANDONED, 7));
+
+		assertThat(gameResultRepository.findByGameSessionId(game.getId())).isPresent();
+
+		var reset = dailySudokuService.reset(date, user.getId());
+
+		assertThat(reset.getId()).isEqualTo(game.getId());
+		assertThat(reset.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+		assertThat(reset.getElapsedSeconds()).isZero();
+		assertThat(reset.getMistakes()).isZero();
+		assertThat(reset.getHintsUsed()).isZero();
+		assertThat(reset.getFinishedAt()).isNull();
+		assertThat(reset.getCurrentBoard()).isDeepEqualTo(reset.getPuzzle().getInitialBoard());
+		assertThat(gameResultRepository.findByGameSessionId(game.getId())).isEmpty();
+	}
+
+	@Test
 	void calendarCountsCompletedPendingAndDailyGames() {
 		var user = userService.create(new UserRequest("calendar", uniqueEmail(), "Password123!"));
 		var pending = gameService.create(new CreateGameRequest(
 			user.getId(),
-			2,
-			Difficulty.EASY,
+			3,
+			Difficulty.MEDIUM,
 			TimerMode.NORMAL,
 			null,
 			null,
@@ -258,7 +330,12 @@ class GameFlowServiceTest {
 			true
 		));
 		var daily = dailySudokuService.start(LocalDate.now(), user.getId());
+		var pendingEmpty = firstEmptyCell(pending.getCurrentBoard());
+		int pendingExpected = pending.getPuzzle().getSolutionBoard()[pendingEmpty.row()][pendingEmpty.col()];
 
+		gameService.updateCell(pending.getId(), new CellUpdateRequest(pendingEmpty.row(), pendingEmpty.col(), pendingExpected, 10));
+		completeGame(finished);
+		completeGame(daily);
 		gameService.finish(finished.getId(), new FinishGameRequest(GameStatus.WON, 30));
 		gameService.finish(daily.getId(), new FinishGameRequest(GameStatus.WON, 40));
 
@@ -285,6 +362,18 @@ class GameFlowServiceTest {
 
 	private String uniqueEmail() {
 		return "test-" + System.nanoTime() + "@example.com";
+	}
+
+	private void completeGame(GameSession game) {
+		int[][] current = game.getCurrentBoard();
+		int[][] solution = game.getPuzzle().getSolutionBoard();
+		for (int row = 0; row < current.length; row++) {
+			for (int col = 0; col < current[row].length; col++) {
+				if (current[row][col] == 0) {
+					gameService.updateCell(game.getId(), new CellUpdateRequest(row, col, solution[row][col], 0));
+				}
+			}
+		}
 	}
 
 	private int wrongValue(int expected, int gridSize) {

@@ -62,6 +62,15 @@ public class DailySudokuController {
 		return mapper.toGameResponse(dailySudokuService.result(date, resolveUserId(userId, authentication)));
 	}
 
+	@PostMapping("/{date}/reset")
+	public GameSessionResponse reset(
+		@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+		@RequestParam(required = false) Long userId,
+		Authentication authentication
+	) {
+		return mapper.toGameResponse(dailySudokuService.reset(date, resolveUserId(userId, authentication)));
+	}
+
 	private Long resolveUserId(Long userId, Authentication authentication) {
 		if (isRealUser(authentication)) {
 			return userService.getByEmailRequired(authentication.getName()).getId();

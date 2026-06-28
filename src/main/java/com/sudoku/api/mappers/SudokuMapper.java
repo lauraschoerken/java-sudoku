@@ -46,7 +46,8 @@ public class SudokuMapper {
 			game.getElapsedSeconds(),
 			game.getStartedAt(),
 			game.getFinishedAt(),
-			game.isDailyGame()
+			game.isDailyGame(),
+			game.isStarted()
 		);
 	}
 

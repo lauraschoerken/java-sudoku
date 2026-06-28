@@ -59,6 +59,7 @@ public class GameSession {
 	private Instant startedAt = Instant.now();
 	private Instant finishedAt;
 	private boolean dailyGame;
+	private boolean started;
 
 	public Long getId() {
 		return id;
@@ -186,5 +187,13 @@ public class GameSession {
 
 	public void setDailyGame(boolean dailyGame) {
 		this.dailyGame = dailyGame;
+	}
+
+	public boolean isStarted() {
+		return started;
+	}
+
+	public void setStarted(boolean started) {
+		this.started = started;
 	}
 }

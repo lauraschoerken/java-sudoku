@@ -44,6 +44,21 @@ public class GameController {
 		return mapper.toGameResponse(gameService.create(withAuthenticatedUser(request, authentication)));
 	}
 
+	@PostMapping("/from-puzzle/{puzzleId}")
+	public GameSessionResponse createFromPuzzle(
+		@PathVariable Long puzzleId,
+		@Valid @RequestBody CreateGameRequest request,
+		Authentication authentication
+	) {
+		return mapper.toGameResponse(gameService.createFromPuzzleId(puzzleId, withAuthenticatedUser(request, authentication)));
+	}
+
+	@GetMapping("/active")
+	public GameSessionResponse active(Authentication authentication) {
+		var user = userService.getByEmailRequired(authentication.getName());
+		return mapper.toGameResponse(gameService.activeForUser(user.getId()));
+	}
+
 	@GetMapping("/{id}")
 	public GameSessionResponse get(@PathVariable Long id) {
 		return mapper.toGameResponse(gameService.get(id));

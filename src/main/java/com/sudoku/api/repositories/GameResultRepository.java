@@ -13,4 +13,6 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
 	List<GameResult> findByUserIdOrderByElapsedSecondsDesc(Long userId);
 
 	Optional<GameResult> findByGameSessionId(Long gameSessionId);
+
+	void deleteByGameSessionId(Long gameSessionId);
 }

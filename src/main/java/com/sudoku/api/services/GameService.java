@@ -64,6 +64,11 @@ public class GameService {
 	}
 
 	@Transactional
+	public GameSession createFromPuzzleId(Long puzzleId, CreateGameRequest request) {
+		return createFromPuzzle(puzzleService.getRequired(puzzleId), request);
+	}
+
+	@Transactional
 	public GameSession createFromPuzzle(SudokuPuzzle puzzle, CreateGameRequest request) {
 		GameSession game = new GameSession();
 		if (request.userId() != null) game.setUser(userService.getRequired(request.userId()));
@@ -84,7 +89,16 @@ public class GameService {
 	@Transactional(readOnly = true)
 	public List<GameSession> listByUser(Long userId) {
 		userService.getRequired(userId);
-		return gameSessionRepository.findByUserIdOrderByStartedAtDesc(userId);
+		return gameSessionRepository.findByUserIdAndStartedTrueOrderByStartedAtDesc(userId);
+	}
+
+	@Transactional(readOnly = true)
+	public GameSession activeForUser(Long userId) {
+		userService.getRequired(userId);
+		return gameSessionRepository.findFirstByUserIdAndDailyGameFalseAndStatusInOrderByStartedAtDesc(
+			userId,
+			List.of(GameStatus.IN_PROGRESS, GameStatus.PAUSED)
+		).orElseThrow(() -> new NotFoundException("Active game not found"));
 	}
 
 	@Transactional
@@ -126,6 +140,7 @@ public class GameService {
 		int[][] board = game.getCurrentBoard();
 		int value = request.value();
 		if (value > puzzle.getGridSize()) throw new InvalidMoveException("Value is outside grid range");
+		if (value != 0 || board[request.rowIndex()][request.colIndex()] != 0) game.setStarted(true);
 		board[request.rowIndex()][request.colIndex()] = value;
 		game.setCurrentBoard(board);
 
@@ -168,6 +183,7 @@ public class GameService {
 			game.getNotes().remove(key);
 		} else {
 			game.getNotes().put(key, values);
+			game.setStarted(true);
 		}
 		return gameSessionRepository.save(game);
 	}
@@ -184,6 +200,7 @@ public class GameService {
 					board[row][col] = solution[row][col];
 					game.setCurrentBoard(board);
 					game.setHintsUsed(game.getHintsUsed() + 1);
+					game.setStarted(true);
 					if (isCompleted(game)) {
 						game.setStatus(GameStatus.WON);
 						game.setFinishedAt(Instant.now());
@@ -206,10 +223,37 @@ public class GameService {
 			&& game.getElapsedSeconds() >= game.getCountdownSeconds()) {
 			status = GameStatus.LOST;
 		}
+		if (status == GameStatus.WON && !isCompleted(game)) {
+			throw new InvalidMoveException("Cannot finish as won before the board is complete");
+		}
+		if (status == GameStatus.WON || status == GameStatus.LOST) {
+			game.setStarted(true);
+		}
 		game.setStatus(status);
 		game.setFinishedAt(Instant.now());
 		gameSessionRepository.save(game);
 		return saveResult(game);
+	}
+
+	@Transactional
+	public GameSession reset(Long id) {
+		GameSession game = findRequired(id);
+		game.setCurrentBoard(generatorService.copyBoard(game.getPuzzle().getInitialBoard()));
+		game.setStatus(GameStatus.IN_PROGRESS);
+		game.setFinishedAt(null);
+		game.setElapsedSeconds(0);
+		game.setMistakes(0);
+		game.setHintsUsed(0);
+		game.getNotes().clear();
+		game.setStarted(false);
+		if (game.isDailyGame()) {
+			userDailySudokuResultRepository.findByGameSessionId(game.getId()).ifPresent(dailyResult -> {
+				dailyResult.setGameResult(null);
+				userDailySudokuResultRepository.save(dailyResult);
+			});
+		}
+		gameResultRepository.deleteByGameSessionId(game.getId());
+		return gameSessionRepository.save(game);
 	}
 
 	public boolean isCompleted(GameSession game) {

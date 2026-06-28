@@ -28,6 +28,7 @@ public record GameSessionResponse(
 	int elapsedSeconds,
 	Instant startedAt,
 	Instant finishedAt,
-	boolean dailyGame
+	boolean dailyGame,
+	boolean started
 ) {
 }

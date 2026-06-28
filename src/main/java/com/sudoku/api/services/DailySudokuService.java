@@ -81,4 +81,10 @@ public class DailySudokuService {
 			.map(result -> result.getGameSession())
 			.orElseThrow(() -> new NotFoundException("Daily sudoku result not found"));
 	}
+
+	@Transactional
+	public GameSession reset(LocalDate date, Long userId) {
+		GameSession game = result(date, userId);
+		return gameService.reset(game.getId());
+	}
 }
