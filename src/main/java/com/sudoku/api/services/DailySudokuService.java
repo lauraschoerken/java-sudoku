@@ -41,7 +41,18 @@ public class DailySudokuService {
 	}
 
 	@Transactional
-	public DailySudoku getOrCreate(LocalDate date) {
+	public synchronized DailySudoku getOrCreate(LocalDate date) {
+		var existing = dailySudokuRepository.findByPuzzleDate(date);
+		if (existing.isPresent()
+			&& existing.get().getPuzzle().getSubgridSize() == 3
+			&& existing.get().getPuzzle().getDifficulty() == Difficulty.MEDIUM) {
+			return existing.get();
+		}
+		if (existing.isPresent()) {
+			DailySudoku daily = existing.get();
+			daily.setPuzzle(puzzleService.generateAndSave(3, Difficulty.MEDIUM));
+			return dailySudokuRepository.save(daily);
+		}
 		return dailySudokuRepository.findByPuzzleDate(date).orElseGet(() -> {
 			DailySudoku daily = new DailySudoku();
 			daily.setPuzzleDate(date);
@@ -62,7 +73,10 @@ public class DailySudokuService {
 		DailySudoku daily = getOrCreate(date);
 		if (userId != null) {
 			var existing = userDailySudokuResultRepository.findByUserIdAndDailySudokuId(userId, daily.getId());
-			if (existing.isPresent()) return existing.get().getGameSession();
+			if (existing.isPresent() && existing.get().getGameSession().getPuzzle().getId().equals(daily.getPuzzle().getId())) {
+				return existing.get().getGameSession();
+			}
+			if (existing.isPresent()) gameService.deleteGame(existing.get().getGameSession().getId(), userId);
 		}
 		GameSession game = gameService.createFromPuzzle(
 			daily.getPuzzle(),
@@ -81,11 +95,11 @@ public class DailySudokuService {
 		return saved;
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional
 	public GameSession result(LocalDate date, Long userId) {
-		DailySudoku daily = dailySudokuRepository.findByPuzzleDate(date)
-			.orElseThrow(() -> new NotFoundException("Daily sudoku not found"));
+		DailySudoku daily = getOrCreate(date);
 		return userDailySudokuResultRepository.findByUserIdAndDailySudokuId(userId, daily.getId())
+			.filter(result -> result.getGameSession().getPuzzle().getId().equals(daily.getPuzzle().getId()))
 			.map(result -> result.getGameSession())
 			.orElseThrow(() -> new NotFoundException("Daily sudoku result not found"));
 	}

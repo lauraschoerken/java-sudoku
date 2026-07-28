@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashSet;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -42,6 +43,16 @@ public class GameSession {
 	@Column(nullable = false)
 	private Map<String, Set<Integer>> notes = new HashMap<>();
 
+	@Lob
+	@Convert(converter = StringSetJsonConverter.class)
+	@Column(nullable = false, columnDefinition = "text default '[]'")
+	private Set<String> errorCells = new HashSet<>();
+
+	@Lob
+	@Convert(converter = StringSetJsonConverter.class)
+	@Column(nullable = false, columnDefinition = "text default '[]'")
+	private Set<String> hintedCells = new HashSet<>();
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private GameStatus status = GameStatus.IN_PROGRESS;
@@ -59,6 +70,7 @@ public class GameSession {
 	private Instant startedAt = Instant.now();
 	private Instant finishedAt;
 	private boolean dailyGame;
+	@Column(nullable = false, columnDefinition = "boolean default false")
 	private boolean started;
 
 	public Long getId() {
@@ -99,6 +111,24 @@ public class GameSession {
 
 	public void setNotes(Map<String, Set<Integer>> notes) {
 		this.notes = notes;
+	}
+
+	public Set<String> getErrorCells() {
+		if (errorCells == null) errorCells = new HashSet<>();
+		return errorCells;
+	}
+
+	public void setErrorCells(Set<String> errorCells) {
+		this.errorCells = errorCells == null ? new HashSet<>() : errorCells;
+	}
+
+	public Set<String> getHintedCells() {
+		if (hintedCells == null) hintedCells = new HashSet<>();
+		return hintedCells;
+	}
+
+	public void setHintedCells(Set<String> hintedCells) {
+		this.hintedCells = hintedCells == null ? new HashSet<>() : hintedCells;
 	}
 
 	public GameStatus getStatus() {

@@ -36,6 +36,8 @@ public class SudokuMapper {
 			puzzle.getInitialBoard(),
 			game.getCurrentBoard(),
 			game.getNotes(),
+			game.getErrorCells(),
+			game.getHintedCells(),
 			game.getStatus(),
 			game.getTimerMode(),
 			game.getCountdownSeconds(),

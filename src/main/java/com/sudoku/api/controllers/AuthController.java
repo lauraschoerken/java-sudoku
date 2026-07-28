@@ -2,6 +2,7 @@ package com.sudoku.api.controllers;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sudoku.api.dto.AuthRequest;
 import com.sudoku.api.dto.AuthResponse;
+import com.sudoku.api.dto.ChangePasswordRequest;
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.dto.UserResponse;
 import com.sudoku.api.mappers.SudokuMapper;
@@ -44,5 +46,10 @@ public class AuthController {
 	@GetMapping("/me")
 	public UserResponse me(Authentication authentication) {
 		return mapper.toUserResponse(userService.getByEmailRequired(authentication.getName()));
+	}
+
+	@PatchMapping("/me/password")
+	public void changePassword(@Valid @RequestBody ChangePasswordRequest request, Authentication authentication) {
+		userService.changePassword(authentication.getName(), request);
 	}
 }

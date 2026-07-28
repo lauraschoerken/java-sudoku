@@ -47,6 +47,7 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/games/*/hint").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games/*/pause").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games/*/resume").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/games/*/reset").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games/*/finish").permitAll()
 				// Sudoku generation and daily are public
 				.requestMatchers("/api/sudokus/**", "/api/print/**", "/api/daily-sudoku/**").permitAll()

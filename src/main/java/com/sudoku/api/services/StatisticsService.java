@@ -26,13 +26,16 @@ public class StatisticsService {
 
 	private final GameResultRepository resultRepository;
 	private final GameSessionRepository sessionRepository;
+	private final GameService gameService;
 
 	public StatisticsService(
 		GameResultRepository resultRepository,
-		GameSessionRepository sessionRepository
+		GameSessionRepository sessionRepository,
+		GameService gameService
 	) {
 		this.resultRepository = resultRepository;
 		this.sessionRepository = sessionRepository;
+		this.gameService = gameService;
 	}
 
 	@Transactional(readOnly = true)
@@ -84,7 +87,9 @@ public class StatisticsService {
 				.filter(session -> session.getStatus() == GameStatus.IN_PROGRESS)
 				.count();
 			boolean dailyCompleted = daySessions.stream()
-				.anyMatch(session -> session.isDailyGame() && session.getStatus() == GameStatus.WON);
+				.anyMatch(session -> session.isDailyGame()
+					&& session.getStatus() == GameStatus.WON
+					&& gameService.isCompleted(session));
 			days.add(new CalendarDayResponse(date, completed, pending, dailyCompleted));
 		}
 		return days;

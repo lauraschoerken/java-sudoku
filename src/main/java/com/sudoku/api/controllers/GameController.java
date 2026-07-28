@@ -14,9 +14,11 @@ import com.sudoku.api.dto.CellUpdateRequest;
 import com.sudoku.api.dto.CellUpdateResponse;
 import com.sudoku.api.dto.CreateGameRequest;
 import com.sudoku.api.dto.FinishGameRequest;
+import com.sudoku.api.dto.ElapsedTimeRequest;
 import com.sudoku.api.dto.GameSessionResponse;
 import com.sudoku.api.dto.HintResponse;
 import com.sudoku.api.dto.NotesUpdateRequest;
+import com.sudoku.api.dto.PauseGameRequest;
 import com.sudoku.api.dto.ValidateCellRequest;
 import com.sudoku.api.dto.ValidateCellResponse;
 import com.sudoku.api.mappers.SudokuMapper;
@@ -105,13 +107,23 @@ public class GameController {
 	}
 
 	@PostMapping("/{id}/pause")
-	public GameSessionResponse pause(@PathVariable Long id) {
-		return mapper.toGameResponse(gameService.pause(id));
+	public GameSessionResponse pause(@PathVariable Long id, @RequestBody(required = false) PauseGameRequest request) {
+		return mapper.toGameResponse(gameService.pause(id, request == null ? null : request.elapsedSeconds()));
 	}
 
 	@PostMapping("/{id}/resume")
 	public GameSessionResponse resume(@PathVariable Long id) {
 		return mapper.toGameResponse(gameService.resume(id));
+	}
+
+	@PatchMapping("/{id}/time")
+	public GameSessionResponse updateTime(@PathVariable Long id, @RequestBody ElapsedTimeRequest request) {
+		return mapper.toGameResponse(gameService.updateElapsedTime(id, request == null ? null : request.elapsedSeconds()));
+	}
+
+	@PostMapping("/{id}/reset")
+	public GameSessionResponse reset(@PathVariable Long id) {
+		return mapper.toGameResponse(gameService.reset(id));
 	}
 
 	@PostMapping("/{id}/finish")

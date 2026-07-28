@@ -102,11 +102,13 @@ public class GameService {
 	}
 
 	@Transactional
-	public GameSession pause(Long id) {
+	public GameSession pause(Long id, Integer elapsedSeconds) {
 		GameSession game = findRequired(id);
 		if (game.getStatus() != GameStatus.IN_PROGRESS) {
 			throw new InvalidMoveException("Only in-progress games can be paused");
 		}
+		if (elapsedSeconds != null && elapsedSeconds >= 0) game.setElapsedSeconds(elapsedSeconds);
+		game.setStarted(true);
 		game.setStatus(GameStatus.PAUSED);
 		return gameSessionRepository.save(game);
 	}
@@ -114,10 +116,17 @@ public class GameService {
 	@Transactional
 	public GameSession resume(Long id) {
 		GameSession game = findRequired(id);
-		if (game.getStatus() != GameStatus.PAUSED) {
-			throw new InvalidMoveException("Only paused games can be resumed");
+		if (game.getStatus() != GameStatus.PAUSED && game.getStatus() != GameStatus.ABANDONED) {
+			throw new InvalidMoveException("Only paused or abandoned games can be resumed");
 		}
 		game.setStatus(GameStatus.IN_PROGRESS);
+		return gameSessionRepository.save(game);
+	}
+
+	@Transactional
+	public GameSession updateElapsedTime(Long id, Integer elapsedSeconds) {
+		GameSession game = findRequired(id);
+		if (elapsedSeconds != null && elapsedSeconds >= 0) game.setElapsedSeconds(elapsedSeconds);
 		return gameSessionRepository.save(game);
 	}
 
@@ -129,6 +138,10 @@ public class GameService {
 		validateCoordinates(puzzle, request.rowIndex(), request.colIndex());
 		if (puzzle.getInitialBoard()[request.rowIndex()][request.colIndex()] != 0) {
 			throw new InvalidMoveException("Cannot change a given cell");
+		}
+		String cellKey = noteKey(request.rowIndex(), request.colIndex());
+		if (game.getHintedCells().contains(cellKey)) {
+			throw new InvalidMoveException("Cannot change a hinted cell");
 		}
 		if (request.elapsedSeconds() != null) {
 			game.setElapsedSeconds(request.elapsedSeconds());
@@ -146,6 +159,8 @@ public class GameService {
 
 		// Accept any value consistent with Sudoku rules (multiple valid solutions support)
 		boolean correct = value == 0 || isConsistentMove(board, request.rowIndex(), request.colIndex(), value, puzzle.getGridSize(), puzzle.getSubgridSize());
+		if (!correct && game.isErrorWarningsEnabled() && value != 0) game.getErrorCells().add(cellKey);
+		else game.getErrorCells().remove(cellKey);
 		if (value != 0) recordMove(game, request, correct);
 		if (!correct && game.isErrorWarningsEnabled()) {
 			game.setMistakes(game.getMistakes() + 1);
@@ -216,6 +231,8 @@ public class GameService {
 					board[row][col] = solution[row][col];
 					game.setCurrentBoard(board);
 					game.setHintsUsed(game.getHintsUsed() + 1);
+					game.getHintedCells().add(noteKey(row, col));
+					game.getErrorCells().remove(noteKey(row, col));
 					game.setStarted(true);
 					if (isCompleted(game)) {
 						game.setStatus(GameStatus.WON);
@@ -261,6 +278,8 @@ public class GameService {
 		game.setMistakes(0);
 		game.setHintsUsed(0);
 		game.getNotes().clear();
+		game.getErrorCells().clear();
+		game.getHintedCells().clear();
 		game.setStarted(false);
 		if (game.isDailyGame()) {
 			userDailySudokuResultRepository.findByGameSessionId(game.getId()).ifPresent(dailyResult -> {

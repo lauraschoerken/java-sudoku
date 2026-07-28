@@ -18,6 +18,8 @@ public record GameSessionResponse(
 	int[][] initialBoard,
 	int[][] currentBoard,
 	Map<String, Set<Integer>> notes,
+	Set<String> errorCells,
+	Set<String> hintedCells,
 	GameStatus status,
 	TimerMode timerMode,
 	Integer countdownSeconds,

@@ -18,8 +18,8 @@ server:
 
 app:
   jwt:
-    secret: "dev-only-change-this-secret-dev-only-change-this-secret"
-    expiration-minutes: 240
+    secret: ${APP_JWT_SECRET:dev-only-change-this-secret-dev-only-change-this-secret}
+    expiration-minutes: ${APP_JWT_EXPIRATION_MINUTES:10080}
   cors:
     allowed-origins:
       - http://localhost:5173

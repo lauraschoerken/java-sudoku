@@ -3,7 +3,9 @@ package com.sudoku.api.services;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.BadCredentialsException;
 
+import com.sudoku.api.dto.ChangePasswordRequest;
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.exceptions.NotFoundException;
 import com.sudoku.api.models.User;
@@ -41,5 +43,16 @@ public class UserService {
 	public User getByEmailRequired(String email) {
 		return userRepository.findByEmail(email)
 			.orElseThrow(() -> new NotFoundException("User not found"));
+	}
+
+	@Transactional
+	public void changePassword(String email, ChangePasswordRequest request) {
+		User user = userRepository.findByEmail(email)
+			.orElseThrow(() -> new NotFoundException("User not found"));
+		if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+			throw new BadCredentialsException("Current password is incorrect");
+		}
+		user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+		userRepository.save(user);
 	}
 }

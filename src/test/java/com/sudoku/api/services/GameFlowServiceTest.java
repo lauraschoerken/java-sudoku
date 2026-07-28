@@ -117,6 +117,31 @@ class GameFlowServiceTest {
 	}
 
 	@Test
+	void pausePersistsElapsedTimeAndResetRestoresFreshGame() {
+		var game = gameService.create(new CreateGameRequest(
+			null,
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+
+		var paused = gameService.pause(game.getId(), 17);
+		assertThat(paused.getStatus()).isEqualTo(GameStatus.PAUSED);
+		assertThat(paused.getElapsedSeconds()).isEqualTo(17);
+		assertThat(paused.isStarted()).isTrue();
+
+		var reset = gameService.reset(game.getId());
+		assertThat(reset.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+		assertThat(reset.getElapsedSeconds()).isZero();
+		assertThat(reset.getMistakes()).isZero();
+		assertThat(reset.getHintsUsed()).isZero();
+		assertThat(reset.isStarted()).isFalse();
+	}
+
+	@Test
 	void cannotFinishAsWonBeforeBoardIsComplete() {
 		var game = gameService.create(new CreateGameRequest(
 			null,
@@ -243,16 +268,19 @@ class GameFlowServiceTest {
 	@Test
 	void dailySudokuIsStablePerDateAndReusesUserGame() {
 		var user = userService.create(new UserRequest("daily", uniqueEmail(), "Password123!"));
+		var secondUser = userService.create(new UserRequest("daily-two", uniqueEmail(), "Password123!"));
 		LocalDate date = LocalDate.of(2026, 6, 14);
 
 		var daily = dailySudokuService.getOrCreate(date);
 		var sameDaily = dailySudokuService.getOrCreate(date);
 		var firstGame = dailySudokuService.start(date, user.getId());
 		var secondGame = dailySudokuService.start(date, user.getId());
+		var otherUserGame = dailySudokuService.start(date, secondUser.getId());
 
 		assertThat(sameDaily.getId()).isEqualTo(daily.getId());
 		assertThat(secondGame.getId()).isEqualTo(firstGame.getId());
 		assertThat(firstGame.isDailyGame()).isTrue();
+		assertThat(otherUserGame.getPuzzle().getId()).isEqualTo(firstGame.getPuzzle().getId());
 		assertThat(dailySudokuService.result(date, user.getId()).getId()).isEqualTo(firstGame.getId());
 	}
 
