@@ -36,8 +36,8 @@ public class SecurityConfig {
 				.requestMatchers("/h2-console/**", "/api/auth/register", "/api/auth/login").permitAll()
 				.requestMatchers("/api/auth/me").authenticated()
 				.requestMatchers("/api/users/me/**").authenticated()
-				// Stats and calendar by public user ID are public read-only
-				.requestMatchers(HttpMethod.GET, "/api/users/*/stats", "/api/users/*/games", "/api/users/*/calendar").permitAll()
+				// User history is private, including lookups by numeric ID.
+				.requestMatchers(HttpMethod.GET, "/api/users/*/stats", "/api/users/*/games", "/api/users/*/calendar").authenticated()
 				// Game reads are public; mutations require auth when a user is associated (ownership checked in service)
 				.requestMatchers(HttpMethod.GET, "/api/games/**").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games").permitAll()
@@ -49,8 +49,10 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/games/*/resume").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games/*/reset").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/games/*/finish").permitAll()
-				// Sudoku generation and daily are public
-				.requestMatchers("/api/sudokus/**", "/api/print/**", "/api/daily-sudoku/**").permitAll()
+				// Sudoku generation is public; daily participation and print packs require a session.
+				.requestMatchers("/api/sudokus/**").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/daily-sudoku/today", "/api/daily-sudoku/*").permitAll()
+				.requestMatchers("/api/daily-sudoku/**", "/api/print/**").authenticated()
 				.anyRequest().authenticated()
 			)
 			.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))

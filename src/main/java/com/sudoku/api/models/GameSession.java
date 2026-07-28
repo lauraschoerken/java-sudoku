@@ -16,7 +16,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
 
 @Entity
@@ -33,22 +32,18 @@ public class GameSession {
 	@JoinColumn(nullable = false)
 	private SudokuPuzzle puzzle;
 
-	@Lob
 	@Convert(converter = BoardJsonConverter.class)
-	@Column(nullable = false)
+	@Column(nullable = false, columnDefinition = "text")
 	private int[][] currentBoard;
 
-	@Lob
 	@Convert(converter = NotesJsonConverter.class)
-	@Column(nullable = false)
+	@Column(nullable = false, columnDefinition = "text")
 	private Map<String, Set<Integer>> notes = new HashMap<>();
 
-	@Lob
 	@Convert(converter = StringSetJsonConverter.class)
 	@Column(nullable = false, columnDefinition = "text default '[]'")
 	private Set<String> errorCells = new HashSet<>();
 
-	@Lob
 	@Convert(converter = StringSetJsonConverter.class)
 	@Column(nullable = false, columnDefinition = "text default '[]'")
 	private Set<String> hintedCells = new HashSet<>();

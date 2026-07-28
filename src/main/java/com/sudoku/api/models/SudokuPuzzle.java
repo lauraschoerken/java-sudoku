@@ -10,7 +10,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 
 @Entity
 public class SudokuPuzzle {
@@ -29,14 +28,12 @@ public class SudokuPuzzle {
 	@Column(nullable = false)
 	private Difficulty difficulty;
 
-	@Lob
 	@Convert(converter = BoardJsonConverter.class)
-	@Column(nullable = false)
+	@Column(nullable = false, columnDefinition = "text")
 	private int[][] initialBoard;
 
-	@Lob
 	@Convert(converter = BoardJsonConverter.class)
-	@Column(nullable = false)
+	@Column(nullable = false, columnDefinition = "text")
 	private int[][] solutionBoard;
 
 	@Column(nullable = false)
