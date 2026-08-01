@@ -15,6 +15,7 @@ import com.sudoku.api.dto.CellUpdateRequest;
 import com.sudoku.api.dto.CreateGameRequest;
 import com.sudoku.api.dto.DailyGameSettingsRequest;
 import com.sudoku.api.dto.FinishGameRequest;
+import com.sudoku.api.dto.GameSettingsRequest;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.dto.ValidateCellRequest;
 import com.sudoku.api.dto.UserRequest;
@@ -267,6 +268,32 @@ class GameFlowServiceTest {
 	}
 
 	@Test
+	void activeGameCanChangeTimerModeWithoutLosingElapsedTime() {
+		var game = gameService.create(new CreateGameRequest(
+			null, 2, Difficulty.EASY, TimerMode.NORMAL, null, null, true
+		));
+		gameService.updateElapsedTime(game.getId(), 60);
+
+		var countdown = gameService.updateSettings(
+			game.getId(),
+			new GameSettingsRequest(TimerMode.COUNTDOWN, 600, 5, true)
+		);
+
+		assertThat(countdown.getTimerMode()).isEqualTo(TimerMode.COUNTDOWN);
+		assertThat(countdown.getCountdownSeconds()).isEqualTo(600);
+		assertThat(countdown.getElapsedSeconds()).isEqualTo(60);
+		assertThat(countdown.getCurrentBoard()).isDeepEqualTo(game.getCurrentBoard());
+
+		var normal = gameService.updateSettings(
+			game.getId(),
+			new GameSettingsRequest(TimerMode.NORMAL, null, null, true)
+		);
+		assertThat(normal.getTimerMode()).isEqualTo(TimerMode.NORMAL);
+		assertThat(normal.getCountdownSeconds()).isNull();
+		assertThat(normal.getElapsedSeconds()).isEqualTo(60);
+	}
+
+	@Test
 	void dailySudokuIsStablePerDateAndReusesUserGame() {
 		var user = userService.create(new UserRequest("daily", uniqueEmail(), "Password123!"));
 		var secondUser = userService.create(new UserRequest("daily-two", uniqueEmail(), "Password123!"));
@@ -283,6 +310,13 @@ class GameFlowServiceTest {
 		assertThat(firstGame.isDailyGame()).isTrue();
 		assertThat(otherUserGame.getPuzzle().getId()).isEqualTo(firstGame.getPuzzle().getId());
 		assertThat(dailySudokuService.result(date, user.getId()).getId()).isEqualTo(firstGame.getId());
+		var calendarDay = statisticsService.userCalendar(user.getId(), date.getYear(), date.getMonthValue())
+			.stream()
+			.filter(day -> day.date().equals(date))
+			.findFirst()
+			.orElseThrow();
+		assertThat(calendarDay.dailySudokuStarted()).isTrue();
+		assertThat(calendarDay.dailySudokuStatus()).isEqualTo(GameStatus.IN_PROGRESS);
 	}
 
 	@Test
@@ -403,6 +437,7 @@ class GameFlowServiceTest {
 		assertThat(day.pendingGames()).isEqualTo(1);
 		assertThat(day.completedGames()).isEqualTo(2);
 		assertThat(day.dailySudokuCompleted()).isTrue();
+		assertThat(day.dailySudokuStatus()).isEqualTo(GameStatus.WON);
 	}
 
 	private Cell firstEmptyCell(int[][] board) {

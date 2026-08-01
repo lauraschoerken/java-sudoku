@@ -16,6 +16,7 @@ import com.sudoku.api.dto.CreateGameRequest;
 import com.sudoku.api.dto.FinishGameRequest;
 import com.sudoku.api.dto.ElapsedTimeRequest;
 import com.sudoku.api.dto.GameSessionResponse;
+import com.sudoku.api.dto.GameSettingsRequest;
 import com.sudoku.api.dto.HintResponse;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.dto.PauseGameRequest;
@@ -119,6 +120,11 @@ public class GameController {
 	@PatchMapping("/{id}/time")
 	public GameSessionResponse updateTime(@PathVariable Long id, @RequestBody ElapsedTimeRequest request) {
 		return mapper.toGameResponse(gameService.updateElapsedTime(id, request == null ? null : request.elapsedSeconds()));
+	}
+
+	@PatchMapping("/{id}/settings")
+	public GameSessionResponse updateSettings(@PathVariable Long id, @RequestBody GameSettingsRequest request) {
+		return mapper.toGameResponse(gameService.updateSettings(id, request));
 	}
 
 	@PostMapping("/{id}/reset")

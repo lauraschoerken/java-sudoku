@@ -103,7 +103,15 @@ public class StatisticsService {
 				&& dailyGame.getStatus() == GameStatus.WON
 				&& gameService.isCompleted(dailyGame);
 			boolean dailyStarted = dailyGame != null && !dailyCompleted;
-			days.add(new CalendarDayResponse(date, completed, pending, dailyCompleted, dailyStarted));
+			days.add(new CalendarDayResponse(
+				date,
+				completed,
+				pending,
+				dailyCompleted,
+				dailyStarted,
+				dailyGame == null ? null : dailyGame.getStatus(),
+				dailyGame == null ? 0 : dailyGame.getMistakes()
+			));
 		}
 		return days;
 	}

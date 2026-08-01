@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sudoku.api.dto.CellUpdateRequest;
 import com.sudoku.api.dto.CreateGameRequest;
 import com.sudoku.api.dto.FinishGameRequest;
+import com.sudoku.api.dto.GameSettingsRequest;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.dto.ValidateCellRequest;
 import com.sudoku.api.dto.ValidateCellResponse;
@@ -127,6 +128,19 @@ public class GameService {
 	public GameSession updateElapsedTime(Long id, Integer elapsedSeconds) {
 		GameSession game = findRequired(id);
 		if (elapsedSeconds != null && elapsedSeconds >= 0) game.setElapsedSeconds(elapsedSeconds);
+		return gameSessionRepository.save(game);
+	}
+
+	@Transactional
+	public GameSession updateSettings(Long id, GameSettingsRequest request) {
+		GameSession game = findRequired(id);
+		if (game.getStatus() == GameStatus.WON || game.getStatus() == GameStatus.LOST) return game;
+		if (request == null) return game;
+		TimerMode mode = request.timerMode() == null ? TimerMode.NORMAL : request.timerMode();
+		game.setTimerMode(mode);
+		game.setCountdownSeconds(mode == TimerMode.COUNTDOWN ? request.countdownSeconds() : null);
+		game.setMaxErrors(request.maxErrors());
+		game.setErrorWarningsEnabled(!Boolean.FALSE.equals(request.errorWarningsEnabled()));
 		return gameSessionRepository.save(game);
 	}
 
