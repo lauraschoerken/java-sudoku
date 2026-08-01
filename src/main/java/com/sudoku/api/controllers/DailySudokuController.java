@@ -9,10 +9,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sudoku.api.dto.GameSessionResponse;
+import com.sudoku.api.dto.DailyGameSettingsRequest;
 import com.sudoku.api.dto.SudokuPuzzleResponse;
 import com.sudoku.api.mappers.SudokuMapper;
 import com.sudoku.api.services.DailySudokuService;
@@ -48,9 +50,10 @@ public class DailySudokuController {
 	public GameSessionResponse start(
 		@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
 		@RequestParam(required = false) Long userId,
+		@RequestBody(required = false) DailyGameSettingsRequest settings,
 		Authentication authentication
 	) {
-		return mapper.toGameResponse(dailySudokuService.start(date, resolveUserId(userId, authentication)));
+		return mapper.toGameResponse(dailySudokuService.start(date, resolveUserId(userId, authentication), settings));
 	}
 
 	@GetMapping("/{date}/result")

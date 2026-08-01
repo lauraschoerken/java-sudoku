@@ -20,6 +20,7 @@ import com.sudoku.api.models.GameSession;
 import com.sudoku.api.models.GameStatus;
 import com.sudoku.api.repositories.GameResultRepository;
 import com.sudoku.api.repositories.GameSessionRepository;
+import com.sudoku.api.repositories.UserDailySudokuResultRepository;
 
 @Service
 public class StatisticsService {
@@ -27,15 +28,18 @@ public class StatisticsService {
 	private final GameResultRepository resultRepository;
 	private final GameSessionRepository sessionRepository;
 	private final GameService gameService;
+	private final UserDailySudokuResultRepository dailyResultRepository;
 
 	public StatisticsService(
 		GameResultRepository resultRepository,
 		GameSessionRepository sessionRepository,
-		GameService gameService
+		GameService gameService,
+		UserDailySudokuResultRepository dailyResultRepository
 	) {
 		this.resultRepository = resultRepository;
 		this.sessionRepository = sessionRepository;
 		this.gameService = gameService;
+		this.dailyResultRepository = dailyResultRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -75,6 +79,14 @@ public class StatisticsService {
 		);
 		Map<LocalDate, List<GameSession>> byDay = sessions.stream()
 			.collect(Collectors.groupingBy(session -> LocalDate.ofInstant(session.getStartedAt(), zone)));
+		var dailyByDate = dailyResultRepository
+			.findByUserIdAndDailySudokuPuzzleDateBetween(userId, yearMonth.atDay(1), yearMonth.atEndOfMonth())
+			.stream()
+			.collect(Collectors.toMap(
+				result -> result.getDailySudoku().getPuzzleDate(),
+				result -> result.getGameSession(),
+				(left, right) -> right
+			));
 
 		List<CalendarDayResponse> days = new ArrayList<>();
 		for (int day = 1; day <= yearMonth.lengthOfMonth(); day++) {
@@ -86,11 +98,12 @@ public class StatisticsService {
 			long pending = daySessions.stream()
 				.filter(session -> session.getStatus() == GameStatus.IN_PROGRESS)
 				.count();
-			boolean dailyCompleted = daySessions.stream()
-				.anyMatch(session -> session.isDailyGame()
-					&& session.getStatus() == GameStatus.WON
-					&& gameService.isCompleted(session));
-			days.add(new CalendarDayResponse(date, completed, pending, dailyCompleted));
+			GameSession dailyGame = dailyByDate.get(date);
+			boolean dailyCompleted = dailyGame != null
+				&& dailyGame.getStatus() == GameStatus.WON
+				&& gameService.isCompleted(dailyGame);
+			boolean dailyStarted = dailyGame != null && !dailyCompleted;
+			days.add(new CalendarDayResponse(date, completed, pending, dailyCompleted, dailyStarted));
 		}
 		return days;
 	}

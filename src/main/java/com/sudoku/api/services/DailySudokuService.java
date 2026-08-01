@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sudoku.api.dto.CreateGameRequest;
+import com.sudoku.api.dto.DailyGameSettingsRequest;
 import com.sudoku.api.exceptions.NotFoundException;
 import com.sudoku.api.models.DailySudoku;
 import com.sudoku.api.models.Difficulty;
@@ -70,18 +71,28 @@ public class DailySudokuService {
 
 	@Transactional
 	public GameSession start(LocalDate date, Long userId) {
+		return start(date, userId, null);
+	}
+
+	@Transactional
+	public GameSession start(LocalDate date, Long userId, DailyGameSettingsRequest settings) {
 		DailySudoku daily = getOrCreate(date);
 		if (userId != null) {
 			var existing = userDailySudokuResultRepository.findByUserIdAndDailySudokuId(userId, daily.getId());
 			if (existing.isPresent() && existing.get().getGameSession().getPuzzle().getId().equals(daily.getPuzzle().getId())) {
-				return existing.get().getGameSession();
+				GameSession game = existing.get().getGameSession();
+				applySettings(game, settings);
+				return gameSessionRepository.save(game);
 			}
 			if (existing.isPresent()) gameService.deleteGame(existing.get().getGameSession().getId(), userId);
 		}
 		GameSession game = gameService.createFromPuzzle(
 			daily.getPuzzle(),
 			new CreateGameRequest(userId, daily.getPuzzle().getSubgridSize(), daily.getPuzzle().getDifficulty(),
-				TimerMode.NORMAL, null, null, true)
+				settings != null && settings.timerMode() != null ? settings.timerMode() : TimerMode.NORMAL,
+				settings != null ? settings.countdownSeconds() : null,
+				settings != null ? settings.maxErrors() : null,
+				settings == null || !Boolean.FALSE.equals(settings.errorWarningsEnabled()))
 		);
 		game.setDailyGame(true);
 		GameSession saved = gameSessionRepository.save(game);
@@ -93,6 +104,15 @@ public class DailySudokuService {
 			userDailySudokuResultRepository.save(result);
 		}
 		return saved;
+	}
+
+	private void applySettings(GameSession game, DailyGameSettingsRequest settings) {
+		if (settings == null) return;
+		TimerMode mode = settings.timerMode() == null ? TimerMode.NORMAL : settings.timerMode();
+		game.setTimerMode(mode);
+		game.setCountdownSeconds(mode == TimerMode.COUNTDOWN ? settings.countdownSeconds() : null);
+		game.setMaxErrors(settings.maxErrors());
+		game.setErrorWarningsEnabled(!Boolean.FALSE.equals(settings.errorWarningsEnabled()));
 	}
 
 	@Transactional

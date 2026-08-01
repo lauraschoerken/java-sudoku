@@ -1,5 +1,7 @@
 package com.sudoku.api.repositories;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -13,4 +15,11 @@ public interface UserDailySudokuResultRepository extends JpaRepository<UserDaily
 
 	@EntityGraph(attributePaths = { "gameSession", "gameSession.puzzle", "gameSession.user", "gameResult", "dailySudoku", "user" })
 	Optional<UserDailySudokuResult> findByGameSessionId(Long gameSessionId);
+
+	@EntityGraph(attributePaths = { "gameSession", "gameSession.puzzle", "dailySudoku", "user" })
+	List<UserDailySudokuResult> findByUserIdAndDailySudokuPuzzleDateBetween(
+		Long userId,
+		LocalDate start,
+		LocalDate end
+	);
 }

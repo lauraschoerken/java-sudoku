@@ -6,6 +6,7 @@ public record CalendarDayResponse(
 	LocalDate date,
 	long completedGames,
 	long pendingGames,
-	boolean dailySudokuCompleted
+	boolean dailySudokuCompleted,
+	boolean dailySudokuStarted
 ) {
 }

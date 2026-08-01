@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sudoku.api.dto.CellUpdateRequest;
 import com.sudoku.api.dto.CreateGameRequest;
+import com.sudoku.api.dto.DailyGameSettingsRequest;
 import com.sudoku.api.dto.FinishGameRequest;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.dto.ValidateCellRequest;
@@ -282,6 +283,31 @@ class GameFlowServiceTest {
 		assertThat(firstGame.isDailyGame()).isTrue();
 		assertThat(otherUserGame.getPuzzle().getId()).isEqualTo(firstGame.getPuzzle().getId());
 		assertThat(dailySudokuService.result(date, user.getId()).getId()).isEqualTo(firstGame.getId());
+	}
+
+	@Test
+	void dailySudokuUsesAndUpdatesConfiguredTimer() {
+		var user = userService.create(new UserRequest("daily-timer", uniqueEmail(), "Password123!"));
+		LocalDate date = LocalDate.of(2026, 6, 16);
+		var countdown = new DailyGameSettingsRequest(TimerMode.COUNTDOWN, 420, 4, true);
+
+		var game = dailySudokuService.start(date, user.getId(), countdown);
+
+		assertThat(game.getTimerMode()).isEqualTo(TimerMode.COUNTDOWN);
+		assertThat(game.getCountdownSeconds()).isEqualTo(420);
+		assertThat(game.getMaxErrors()).isEqualTo(4);
+		assertThat(game.isErrorWarningsEnabled()).isTrue();
+
+		var updated = dailySudokuService.start(
+			date,
+			user.getId(),
+			new DailyGameSettingsRequest(TimerMode.NORMAL, null, null, false)
+		);
+		assertThat(updated.getId()).isEqualTo(game.getId());
+		assertThat(updated.getTimerMode()).isEqualTo(TimerMode.NORMAL);
+		assertThat(updated.getCountdownSeconds()).isNull();
+		assertThat(updated.getMaxErrors()).isNull();
+		assertThat(updated.isErrorWarningsEnabled()).isFalse();
 	}
 
 	@Test
