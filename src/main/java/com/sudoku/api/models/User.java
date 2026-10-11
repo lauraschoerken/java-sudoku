@@ -23,6 +23,9 @@ public class User {
 	@Column(nullable = false, unique = true)
 	private String email;
 
+	@Column(length = 16)
+	private String avatar;
+
 	@Column(nullable = false)
 	private String passwordHash = "";
 
@@ -51,6 +54,14 @@ public class User {
 
 	public void setEmail(String email) {
 		this.email = email;
+	}
+
+	public String getAvatar() {
+		return avatar;
+	}
+
+	public void setAvatar(String avatar) {
+		this.avatar = avatar;
 	}
 
 	public String getPasswordHash() {

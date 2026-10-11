@@ -13,9 +13,11 @@ import com.sudoku.api.dto.AuthResponse;
 import com.sudoku.api.dto.ChangePasswordRequest;
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.dto.UserResponse;
+import com.sudoku.api.dto.UpdateProfileRequest;
 import com.sudoku.api.mappers.SudokuMapper;
 import com.sudoku.api.services.AuthService;
 import com.sudoku.api.services.UserService;
+import com.sudoku.api.services.JwtService;
 
 import jakarta.validation.Valid;
 
@@ -26,11 +28,13 @@ public class AuthController {
 	private final AuthService authService;
 	private final UserService userService;
 	private final SudokuMapper mapper;
+	private final JwtService jwtService;
 
-	public AuthController(AuthService authService, UserService userService, SudokuMapper mapper) {
+	public AuthController(AuthService authService, UserService userService, SudokuMapper mapper, JwtService jwtService) {
 		this.authService = authService;
 		this.userService = userService;
 		this.mapper = mapper;
+		this.jwtService = jwtService;
 	}
 
 	@PostMapping("/register")
@@ -51,5 +55,14 @@ public class AuthController {
 	@PatchMapping("/me/password")
 	public void changePassword(@Valid @RequestBody ChangePasswordRequest request, Authentication authentication) {
 		userService.changePassword(authentication.getName(), request);
+	}
+
+	@PatchMapping("/me/profile")
+	public AuthResponse updateProfile(
+		@Valid @RequestBody UpdateProfileRequest request,
+		Authentication authentication
+	) {
+		var user = userService.updateProfile(authentication.getName(), request);
+		return new AuthResponse(jwtService.createToken(user), mapper.toUserResponse(user));
 	}
 }

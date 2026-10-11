@@ -19,6 +19,7 @@ import com.sudoku.api.dto.GameSettingsRequest;
 import com.sudoku.api.dto.NotesUpdateRequest;
 import com.sudoku.api.dto.ValidateCellRequest;
 import com.sudoku.api.dto.UserRequest;
+import com.sudoku.api.dto.UpdateProfileRequest;
 import com.sudoku.api.models.Difficulty;
 import com.sudoku.api.models.GameStatus;
 import com.sudoku.api.models.GameSession;
@@ -45,6 +46,22 @@ class GameFlowServiceTest {
 
 	@Autowired
 	private GameResultRepository gameResultRepository;
+
+	@Test
+	void updatesUsernameEmailAndAvatarTogether() {
+		var user = userService.create(new UserRequest("profile-before", uniqueEmail(), "Password123!"));
+		String nextEmail = uniqueEmail();
+
+		var updated = userService.updateProfile(
+			user.getEmail(),
+			new UpdateProfileRequest("profile-after", nextEmail, "★")
+		);
+
+		assertThat(updated.getUsername()).isEqualTo("profile-after");
+		assertThat(updated.getEmail()).isEqualTo(nextEmail);
+		assertThat(updated.getAvatar()).isEqualTo("★");
+		assertThat(userService.getByEmailRequired(nextEmail).getId()).isEqualTo(user.getId());
+	}
 
 	@Test
 	void createsGameAndPersistsProgressNotesAndHint() {

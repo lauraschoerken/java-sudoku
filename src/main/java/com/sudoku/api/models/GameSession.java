@@ -41,11 +41,11 @@ public class GameSession {
 	private Map<String, Set<Integer>> notes = new HashMap<>();
 
 	@Convert(converter = StringSetJsonConverter.class)
-	@Column(nullable = false, columnDefinition = "text default '[]'")
+	@Column(nullable = false, columnDefinition = "text")
 	private Set<String> errorCells = new HashSet<>();
 
 	@Convert(converter = StringSetJsonConverter.class)
-	@Column(nullable = false, columnDefinition = "text default '[]'")
+	@Column(nullable = false, columnDefinition = "text")
 	private Set<String> hintedCells = new HashSet<>();
 
 	@Enumerated(EnumType.STRING)
