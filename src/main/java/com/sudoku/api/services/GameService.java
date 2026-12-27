@@ -87,6 +87,13 @@ public class GameService {
 		return findRequired(id);
 	}
 
+	/** Responde «no existe» si la partida es de otra persona. */
+	@Transactional(readOnly = true)
+	public void requireAccess(Long id, Long userId) {
+		User owner = findRequired(id).getUser();
+		if (owner != null && !owner.getId().equals(userId)) throw new NotFoundException("Game not found");
+	}
+
 	@Transactional(readOnly = true)
 	public List<GameSession> listByUser(Long userId) {
 		userService.getRequired(userId);
@@ -127,6 +134,7 @@ public class GameService {
 	@Transactional
 	public GameSession updateElapsedTime(Long id, Integer elapsedSeconds) {
 		GameSession game = findRequired(id);
+		if (isOver(game)) return game;
 		if (elapsedSeconds != null && elapsedSeconds >= 0) game.setElapsedSeconds(elapsedSeconds);
 		return gameSessionRepository.save(game);
 	}
@@ -157,7 +165,7 @@ public class GameService {
 		if (game.getHintedCells().contains(cellKey)) {
 			throw new InvalidMoveException("Cannot change a hinted cell");
 		}
-		if (request.elapsedSeconds() != null) {
+		if (request.elapsedSeconds() != null && request.elapsedSeconds() >= 0) {
 			game.setElapsedSeconds(request.elapsedSeconds());
 			if (expireIfCountdownFinished(game)) {
 				return new MoveResult(gameSessionRepository.save(game), false, false);
@@ -207,7 +215,7 @@ public class GameService {
 	@Transactional
 	public void deleteGame(Long id, Long requestingUserId) {
 		GameSession game = findRequired(id);
-		if (game.getUser() != null && !game.getUser().getId().equals(requestingUserId)) {
+		if (game.getUser() == null || !game.getUser().getId().equals(requestingUserId)) {
 			throw new InvalidMoveException("Cannot delete another user's game");
 		}
 		userDailySudokuResultRepository.findByGameSessionId(id).ifPresent(userDailySudokuResultRepository::delete);
@@ -241,7 +249,9 @@ public class GameService {
 		int[][] solution = game.getPuzzle().getSolutionBoard();
 		for (int row = 0; row < board.length; row++) {
 			for (int col = 0; col < board.length; col++) {
-				if (board[row][col] == 0) {
+				// Una pista que choque con lo ya escrito dejaria el tablero sin salida.
+				if (board[row][col] == 0
+					&& isConsistentMove(board, row, col, solution[row][col], board.length, game.getPuzzle().getSubgridSize())) {
 					board[row][col] = solution[row][col];
 					game.setCurrentBoard(board);
 					game.setHintsUsed(game.getHintsUsed() + 1);
@@ -257,14 +267,25 @@ public class GameService {
 				}
 			}
 		}
-		throw new InvalidMoveException("No empty cells available");
+		throw new InvalidMoveException("No hint available for this board");
 	}
 
 	@Transactional
 	public GameResult finish(Long id, FinishGameRequest request) {
 		GameSession game = findRequired(id);
+		// Una partida ganada o perdida ya no cambia de resultado, pero su tiempo final llega despues de la ultima casilla.
+		if (isOver(game)) {
+			if (request.elapsedSeconds() != null && request.elapsedSeconds() > game.getElapsedSeconds()) {
+				game.setElapsedSeconds(request.elapsedSeconds());
+				gameSessionRepository.save(game);
+			}
+			return saveResult(game);
+		}
 		GameStatus status = request.status() == null ? GameStatus.ABANDONED : request.status();
-		if (request.elapsedSeconds() != null) game.setElapsedSeconds(request.elapsedSeconds());
+		if (status == GameStatus.IN_PROGRESS || status == GameStatus.PAUSED) {
+			throw new InvalidMoveException("A game can only finish as won, lost or abandoned");
+		}
+		if (request.elapsedSeconds() != null && request.elapsedSeconds() >= 0) game.setElapsedSeconds(request.elapsedSeconds());
 		if (game.getTimerMode() == TimerMode.COUNTDOWN
 			&& game.getCountdownSeconds() != null
 			&& game.getElapsedSeconds() >= game.getCountdownSeconds()) {
@@ -334,6 +355,10 @@ public class GameService {
 	private GameSession findRequired(Long id) {
 		return gameSessionRepository.findWithPuzzleAndUserById(id)
 			.orElseThrow(() -> new NotFoundException("Game not found"));
+	}
+
+	private boolean isOver(GameSession game) {
+		return game.getStatus() == GameStatus.WON || game.getStatus() == GameStatus.LOST;
 	}
 
 	private void assertPlayable(GameSession game) {

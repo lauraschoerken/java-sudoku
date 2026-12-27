@@ -29,6 +29,9 @@ public class User {
 	@Column(nullable = false)
 	private String passwordHash = "";
 
+	@Column(nullable = false, columnDefinition = "boolean default false")
+	private boolean admin;
+
 	@Column(nullable = false)
 	private Instant createdAt = Instant.now();
 
@@ -70,6 +73,14 @@ public class User {
 
 	public void setPasswordHash(String passwordHash) {
 		this.passwordHash = passwordHash;
+	}
+
+	public boolean isAdmin() {
+		return admin;
+	}
+
+	public void setAdmin(boolean admin) {
+		this.admin = admin;
 	}
 
 	public Instant getCreatedAt() {

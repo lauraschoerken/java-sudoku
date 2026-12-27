@@ -19,6 +19,7 @@ import com.sudoku.api.dto.GameSessionResponse;
 import com.sudoku.api.dto.UserRequest;
 import com.sudoku.api.dto.UserResponse;
 import com.sudoku.api.dto.UserStatsResponse;
+import com.sudoku.api.exceptions.NotFoundException;
 import com.sudoku.api.mappers.SudokuMapper;
 import com.sudoku.api.services.StatisticsService;
 import com.sudoku.api.services.GameService;
@@ -84,13 +85,14 @@ public class UserController {
 	}
 
 	@GetMapping("/{id}/stats")
-	public UserStatsResponse stats(@PathVariable Long id) {
-		userService.getRequired(id);
+	public UserStatsResponse stats(@PathVariable Long id, Authentication authentication) {
+		requireSelf(id, authentication);
 		return statisticsService.userStats(id);
 	}
 
 	@GetMapping("/{id}/games")
-	public List<GameSessionResponse> games(@PathVariable Long id) {
+	public List<GameSessionResponse> games(@PathVariable Long id, Authentication authentication) {
+		requireSelf(id, authentication);
 		return gameService.listByUser(id).stream()
 			.map(mapper::toGameResponse)
 			.toList();
@@ -100,9 +102,16 @@ public class UserController {
 	public List<CalendarDayResponse> calendar(
 		@PathVariable Long id,
 		@RequestParam int year,
-		@RequestParam int month
+		@RequestParam int month,
+		Authentication authentication
 	) {
-		userService.getRequired(id);
+		requireSelf(id, authentication);
 		return statisticsService.userCalendar(id, year, month);
+	}
+
+	private void requireSelf(Long id, Authentication authentication) {
+		if (!userService.getByEmailRequired(authentication.getName()).getId().equals(id)) {
+			throw new NotFoundException("User not found");
+		}
 	}
 }

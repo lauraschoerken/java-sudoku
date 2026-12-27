@@ -4,7 +4,6 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -47,7 +46,7 @@ public class StatisticsService {
 		var results = resultRepository.findByUserIdOrderByElapsedSecondsAsc(userId);
 		long won = results.stream().filter(result -> result.getStatus() == GameStatus.WON).count();
 		long lost = results.stream().filter(result -> result.getStatus() == GameStatus.LOST).count();
-		int best = results.isEmpty() ? 0 : results.get(0).getElapsedSeconds();
+		int best = bestTime(results);
 		int worst = results.stream().mapToInt(result -> result.getElapsedSeconds()).max().orElse(0);
 		double average = results.stream().mapToInt(result -> result.getElapsedSeconds()).average().orElse(0);
 		int mistakes = results.stream().mapToInt(result -> result.getMistakes()).sum();
@@ -133,13 +132,19 @@ public class StatisticsService {
 			));
 	}
 
+	/** Una partida perdida o abandonada a los pocos segundos no es una marca. */
+	private int bestTime(List<GameResult> results) {
+		return results.stream()
+			.filter(result -> result.getStatus() == GameStatus.WON)
+			.mapToInt(GameResult::getElapsedSeconds)
+			.min()
+			.orElse(0);
+	}
+
 	private StatsBreakdownResponse breakdownValue(List<GameResult> results) {
 		long won = results.stream().filter(result -> result.getStatus() == GameStatus.WON).count();
 		long lost = results.stream().filter(result -> result.getStatus() == GameStatus.LOST).count();
-		int best = results.stream()
-			.min(Comparator.comparingInt(GameResult::getElapsedSeconds))
-			.map(GameResult::getElapsedSeconds)
-			.orElse(0);
+		int best = bestTime(results);
 		double average = results.stream().mapToInt(GameResult::getElapsedSeconds).average().orElse(0);
 		int mistakes = results.stream().mapToInt(GameResult::getMistakes).sum();
 		int hints = results.stream().mapToInt(GameResult::getHintsUsed).sum();

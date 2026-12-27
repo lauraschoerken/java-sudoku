@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 public class JwtProperties {
 
 	private String secret;
-	private long expirationMinutes = 10080;
+	private long expirationMinutes = 525600;
 
 	public String getSecret() {
 		return secret;

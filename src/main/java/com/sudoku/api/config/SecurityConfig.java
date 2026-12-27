@@ -3,6 +3,7 @@ package com.sudoku.api.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -12,9 +13,12 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import com.sudoku.api.repositories.UserRepository;
+
+import jakarta.servlet.DispatcherType;
 
 @Configuration
 @EnableWebSecurity
@@ -32,30 +36,21 @@ public class SecurityConfig {
 			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf.disable())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers("/h2-console/**", "/api/auth/register", "/api/auth/login").permitAll()
-				.requestMatchers("/api/auth/me").authenticated()
-				.requestMatchers("/api/users/me/**").authenticated()
-				// User history is private, including lookups by numeric ID.
-				.requestMatchers(HttpMethod.GET, "/api/users/*/stats", "/api/users/*/games", "/api/users/*/calendar").authenticated()
-				// Game reads are public; mutations require auth when a user is associated (ownership checked in service)
-				.requestMatchers(HttpMethod.GET, "/api/games/**").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/from-puzzle/**").permitAll()
-				.requestMatchers(HttpMethod.PATCH, "/api/games/**").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/validate").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/hint").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/pause").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/resume").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/reset").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/games/*/finish").permitAll()
+				// Without this, any error shown to an anonymous caller turns into a 401.
+				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+				.requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+				.requestMatchers("/api/admin/**").hasRole("ADMIN")
+				.requestMatchers(HttpMethod.POST, "/api/users").hasRole("ADMIN")
+				.requestMatchers("/api/games/active").authenticated()
+				// Guests can play. Games with an owner only answer to that owner (checked in GameService.requireAccess).
+				.requestMatchers("/api/games/**").permitAll()
 				// Sudoku generation is public; daily participation and print packs require a session.
 				.requestMatchers("/api/sudokus/**").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/daily-sudoku/today", "/api/daily-sudoku/*").permitAll()
-				.requestMatchers("/api/daily-sudoku/**", "/api/print/**").authenticated()
 				.anyRequest().authenticated()
 			)
-			.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
 			.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
 			.build();
 	}

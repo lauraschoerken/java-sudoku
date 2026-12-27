@@ -9,8 +9,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.sudoku.api.repositories.UserRepository;
-import com.sudoku.api.services.JwtService;
+import com.sudoku.api.services.SessionService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -20,12 +19,10 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-	private final JwtService jwtService;
-	private final UserRepository userRepository;
+	private final SessionService sessionService;
 
-	public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
-		this.jwtService = jwtService;
-		this.userRepository = userRepository;
+	public JwtAuthenticationFilter(SessionService sessionService) {
+		this.sessionService = sessionService;
 	}
 
 	@Override
@@ -35,18 +32,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 		FilterChain filterChain
 	) throws ServletException, IOException {
 		String header = request.getHeader("Authorization");
-		if (header != null && header.startsWith("Bearer ")) {
-			String email = jwtService.getSubject(header.substring(7));
-			if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-				userRepository.findByEmail(email).ifPresent(user -> {
-					var auth = new UsernamePasswordAuthenticationToken(
-						user.getEmail(),
-						null,
-						List.of(new SimpleGrantedAuthority("ROLE_USER"))
-					);
-					SecurityContextHolder.getContext().setAuthentication(auth);
-				});
-			}
+		if (header != null
+			&& header.startsWith("Bearer ")
+			&& SecurityContextHolder.getContext().getAuthentication() == null) {
+			sessionService.resolve(header.substring(7)).ifPresent(session -> {
+				var user = session.getUser();
+				var auth = new UsernamePasswordAuthenticationToken(
+					user.getEmail(),
+					null,
+					List.of(new SimpleGrantedAuthority(user.isAdmin() ? "ROLE_ADMIN" : "ROLE_USER"))
+				);
+				auth.setDetails(session.getId());
+				SecurityContextHolder.getContext().setAuthentication(auth);
+			});
 		}
 		filterChain.doFilter(request, response);
 	}

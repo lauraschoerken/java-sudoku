@@ -136,6 +136,28 @@ class GameFlowServiceTest {
 	}
 
 	@Test
+	void aFinishedGameKeepsItsResultAndLostGamesAreNotABestTime() {
+		var user = userService.create(new UserRequest("lost", uniqueEmail(), "1"));
+		var game = gameService.create(new CreateGameRequest(
+			user.getId(),
+			2,
+			Difficulty.EASY,
+			TimerMode.NORMAL,
+			null,
+			null,
+			true
+		));
+
+		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.LOST, 3));
+		gameService.finish(game.getId(), new FinishGameRequest(GameStatus.WON, 1));
+
+		assertThat(gameService.get(game.getId()).getStatus()).isEqualTo(GameStatus.LOST);
+		assertThat(gameService.updateElapsedTime(game.getId(), 1).getElapsedSeconds()).isEqualTo(3);
+		assertThat(statisticsService.userStats(user.getId()).wonGames()).isZero();
+		assertThat(statisticsService.userStats(user.getId()).bestTimeSeconds()).isZero();
+	}
+
+	@Test
 	void pausePersistsElapsedTimeAndResetRestoresFreshGame() {
 		var game = gameService.create(new CreateGameRequest(
 			null,

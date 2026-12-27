@@ -63,16 +63,17 @@ public class GameController {
 	}
 
 	@GetMapping("/{id}")
-	public GameSessionResponse get(@PathVariable Long id) {
-		return mapper.toGameResponse(gameService.get(id));
+	public GameSessionResponse get(@PathVariable Long id, Authentication authentication) {
+		return mapper.toGameResponse(gameService.get(owned(id, authentication)));
 	}
 
 	@PatchMapping("/{id}/cell")
 	public CellUpdateResponse updateCell(
 		@PathVariable Long id,
+		Authentication authentication,
 		@Valid @RequestBody CellUpdateRequest request
 	) {
-		var result = gameService.updateCell(id, request);
+		var result = gameService.updateCell(owned(id, authentication), request);
 		return new CellUpdateResponse(
 			mapper.toGameResponse(result.game()),
 			result.correct(),
@@ -83,22 +84,24 @@ public class GameController {
 	@PatchMapping("/{id}/notes")
 	public GameSessionResponse updateNotes(
 		@PathVariable Long id,
+		Authentication authentication,
 		@Valid @RequestBody NotesUpdateRequest request
 	) {
-		return mapper.toGameResponse(gameService.updateNotes(id, request));
+		return mapper.toGameResponse(gameService.updateNotes(owned(id, authentication), request));
 	}
 
 	@PostMapping("/{id}/validate")
 	public ValidateCellResponse validateCell(
 		@PathVariable Long id,
+		Authentication authentication,
 		@Valid @RequestBody ValidateCellRequest request
 	) {
-		return gameService.validateCell(id, request);
+		return gameService.validateCell(owned(id, authentication), request);
 	}
 
 	@PostMapping("/{id}/hint")
-	public HintResponse hint(@PathVariable Long id) {
-		var result = gameService.hint(id);
+	public HintResponse hint(@PathVariable Long id, Authentication authentication) {
+		var result = gameService.hint(owned(id, authentication));
 		return new HintResponse(
 			mapper.toGameResponse(result.game()),
 			result.rowIndex(),
@@ -108,44 +111,46 @@ public class GameController {
 	}
 
 	@PostMapping("/{id}/pause")
-	public GameSessionResponse pause(@PathVariable Long id, @RequestBody(required = false) PauseGameRequest request) {
-		return mapper.toGameResponse(gameService.pause(id, request == null ? null : request.elapsedSeconds()));
+	public GameSessionResponse pause(@PathVariable Long id, Authentication authentication, @RequestBody(required = false) PauseGameRequest request) {
+		return mapper.toGameResponse(gameService.pause(owned(id, authentication), request == null ? null : request.elapsedSeconds()));
 	}
 
 	@PostMapping("/{id}/resume")
-	public GameSessionResponse resume(@PathVariable Long id) {
-		return mapper.toGameResponse(gameService.resume(id));
+	public GameSessionResponse resume(@PathVariable Long id, Authentication authentication) {
+		return mapper.toGameResponse(gameService.resume(owned(id, authentication)));
 	}
 
 	@PatchMapping("/{id}/time")
-	public GameSessionResponse updateTime(@PathVariable Long id, @RequestBody ElapsedTimeRequest request) {
-		return mapper.toGameResponse(gameService.updateElapsedTime(id, request == null ? null : request.elapsedSeconds()));
+	public GameSessionResponse updateTime(@PathVariable Long id, Authentication authentication, @RequestBody ElapsedTimeRequest request) {
+		return mapper.toGameResponse(gameService.updateElapsedTime(owned(id, authentication), request == null ? null : request.elapsedSeconds()));
 	}
 
 	@PatchMapping("/{id}/settings")
-	public GameSessionResponse updateSettings(@PathVariable Long id, @RequestBody GameSettingsRequest request) {
-		return mapper.toGameResponse(gameService.updateSettings(id, request));
+	public GameSessionResponse updateSettings(@PathVariable Long id, Authentication authentication, @RequestBody GameSettingsRequest request) {
+		return mapper.toGameResponse(gameService.updateSettings(owned(id, authentication), request));
 	}
 
 	@PostMapping("/{id}/reset")
-	public GameSessionResponse reset(@PathVariable Long id) {
-		return mapper.toGameResponse(gameService.reset(id));
+	public GameSessionResponse reset(@PathVariable Long id, Authentication authentication) {
+		return mapper.toGameResponse(gameService.reset(owned(id, authentication)));
 	}
 
 	@PostMapping("/{id}/finish")
 	public GameSessionResponse finish(
 		@PathVariable Long id,
+		Authentication authentication,
 		@RequestBody FinishGameRequest request
 	) {
-		gameService.finish(id, request);
+		gameService.finish(owned(id, authentication), request);
 		return mapper.toGameResponse(gameService.get(id));
 	}
 
 	private CreateGameRequest withAuthenticatedUser(CreateGameRequest request, Authentication authentication) {
-		if (!isRealUser(authentication)) return request;
-		var user = userService.getByEmailRequired(authentication.getName());
+		Long userId = isRealUser(authentication)
+			? userService.getByEmailRequired(authentication.getName()).getId()
+			: null;
 		return new CreateGameRequest(
-			user.getId(),
+			userId,
 			request.subgridSize(),
 			request.difficulty(),
 			request.timerMode(),
@@ -153,6 +158,15 @@ public class GameController {
 			request.maxErrors(),
 			request.errorWarningsEnabled()
 		);
+	}
+
+	/** Una partida con propietario solo responde a el; las de invitado, a quien tenga su numero. */
+	private Long owned(Long id, Authentication authentication) {
+		Long userId = isRealUser(authentication)
+			? userService.getByEmailRequired(authentication.getName()).getId()
+			: null;
+		gameService.requireAccess(id, userId);
+		return id;
 	}
 
 	private boolean isRealUser(Authentication authentication) {
